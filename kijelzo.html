@@ -36,7 +36,7 @@ body.linked #connect{display:none}
 #lights i.on{background:#ff2d2d;box-shadow:0 0 14px #ff2d2d}
 #lights.go i{background:#37d067}
 #cars{display:flex;flex-direction:column;background:var(--road);color:#fff;border-radius:10px;overflow:hidden}
-.car{display:grid;grid-template-columns:58px minmax(150px,200px) 1fr 104px 212px;align-items:center;gap:14px;padding:14px 16px 14px 14px;min-height:164px}
+.car{display:grid;grid-template-columns:58px minmax(150px,200px) 1fr 114px 206px;align-items:center;gap:14px;padding:14px 16px 14px 14px;min-height:164px}
 .car+.car,.ghost{border-top:3px dashed #8d969e}
 .pos{font-size:64px;font-weight:700;line-height:1;text-align:center}
 .pos.idle{font-size:26px;width:46px;height:46px;line-height:42px;border:2px solid #aeb7be;border-radius:50%;justify-self:center}
@@ -48,6 +48,10 @@ body.linked #connect{display:none}
 .gauge{position:relative;height:104px}
 .gauge::before,.gauge::after{content:"";position:absolute;left:0;right:0;height:4px;background:var(--rail)}
 .gauge::before{top:66px}.gauge::after{top:80px}
+.car{position:relative;isolation:isolate;overflow:hidden}
+.fill{position:absolute;z-index:-1;left:0;top:-300px;bottom:-300px;width:calc(64px + (100% - 64px)*var(--p,0));background:linear-gradient(90deg,rgba(47,191,91,0),rgba(47,191,91,.5));transition:width .7s ease-out,opacity .3s}
+.nodata .fill{opacity:0}
+.low .fill{background:linear-gradient(90deg,rgba(226,48,40,.25),rgba(226,48,40,.85))}
 .slot{position:absolute;left:0;right:0;top:71px;height:8px;background:#1b1f23}
 .curb{position:absolute;left:0;width:15%;top:56px;height:38px;background:repeating-linear-gradient(90deg,var(--red) 0 12px,#fff 12px 24px)}
 .runner{position:absolute;bottom:14px;width:128px;height:60px;left:calc((100% - 128px)*var(--p,0));transition:left .7s ease-out}
@@ -56,7 +60,7 @@ body.linked #connect{display:none}
 .call{position:absolute;left:0;top:0;font-weight:700;font-size:20px;line-height:1.1;padding:3px 8px;border-radius:4px;background:var(--flag);color:var(--ink)}
 .pit .call{background:var(--box)}
 .fuel{text-align:right}
-.pct{font-size:46px;font-weight:700;line-height:1}
+.pct{font-size:49px;font-weight:700;line-height:1}
 .low .pct{color:var(--flag)}
 .left{color:#cfd6dc;margin-top:4px;min-height:1.35em}
 .nums{display:grid;grid-template-columns:1fr 1fr;gap:6px 14px;margin:0}
@@ -99,7 +103,7 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 }
 @media(min-width:561px) and (max-width:940px){.gauge{margin-top:-34px;pointer-events:none}.call{left:50%}.start{grid-template-columns:auto auto 1fr}.start select{justify-self:start}#race{grid-column:1/-1}#lights{grid-column:3;grid-row:1;justify-self:end}}
 @media(max-width:560px){header{flex-wrap:wrap}#status{order:9;width:100%;margin:0}h1{margin-right:auto}.nums{grid-template-columns:1fr 1fr}.id b{font-size:28px}.menu{grid-template-columns:1fr}.sheet label{grid-template-columns:90px 1fr}#race{font-size:26px}}
-@media(prefers-reduced-motion:reduce){.runner{transition:none}}
+@media(prefers-reduced-motion:reduce){.runner,.fill{transition:none}}
 </style>
 </head>
 <body>
@@ -130,7 +134,7 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 <label>Autók száma<select id="count"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select></label>
 </div>
 <details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div></details>
-<p class="note">15. verzió</p>
+<p class="note">16. verzió</p>
 </div></dialog>
 <dialog id="help" aria-label="Súgó"><div class="sheet"><div class="dh"><h2>Súgó</h2><button data-close>Bezárás</button></div>
 <h2>Tank beállítása (1–10)</h2>
@@ -154,7 +158,7 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 <dt>kb. 12 kör</dt><dd>Becslés: ennyi kört mehet még tankolás nélkül. Két kör után jelenik meg.</dd>
 <dt>Fogyasztás / kör</dt><dd>A tank ekkora része fogy el egy kör alatt.</dd>
 <dt>Boxkiállás</dt><dd>Hányszor hajtott be a boxba.</dd>
-<dt>Autó a sínen</dt><dd>Jobb szélen tele a tank. Ahogy fogy, az autó a piros-fehér box felé közeledik.</dd>
+<dt>Autó a sínen</dt><dd>Jobb szélen tele a tank. Ahogy fogy, az autó és mögötte a zöld sáv a piros-fehér box felé húzódik. Kevésnél a sáv piros lesz.</dd>
 <dt>Tankolás</dt><dd>Állj be a boxba, engedd el a gázt, és tartsd nyomva a sávváltó gombot. Üresről a gyári tank kb. 8 másodperc alatt telik meg.</dd>
 </dl>
 <h2>Sebesség és fék (1–10)</h2>
@@ -424,7 +428,7 @@ function build(){
     const d=document.createElement('div');d.className='car';
     d.innerHTML=`<div class="pos"></div>
       <button class="id"><b></b><span></span><u>Beállítás</u></button>
-      <div class="gauge"><div class="curb"></div><div class="slot"></div><div class="runner"></div><div class="call" hidden></div></div>
+      <div class="gauge"><div class="fill"></div><div class="curb"></div><div class="slot"></div><div class="runner"></div><div class="call" hidden></div></div>
       <div class="fuel"><div class="pct">–</div><div class="left"></div></div>
       <dl class="nums"><div><dt>Kör</dt><dd class="laps"></dd></div><div><dt class="gapt">Boxkiállás</dt><dd class="gap"></dd></div><div><dt>Utolsó kör</dt><dd class="lastt"></dd></div><div><dt>Legjobb</dt><dd class="bestt"></dd></div></dl>
       <dialog aria-label="${i+1}. autó beállítása"><div class="sheet"><div class="dh"><h2>${i+1}. autó</h2><button data-close>Kész</button></div>
@@ -480,7 +484,7 @@ function render(){
     d.classList.toggle('pit',c.pit);d.classList.toggle('low',low&&!c.pit);d.classList.toggle('first',ranked&&at===0);
     q('.pos').textContent=ranked?at+1:i+1;q('.pos').classList.toggle('idle',!ranked);
     q('.id b').textContent=who[i]||'Ki vezeti?';q('.id span').textContent=model[i]?carName(model[i]).split(',')[0]:'';
-    q('.runner').style.setProperty('--p',p==null?1:p);
+    q('.gauge').style.setProperty('--p',p==null?1:p);d.classList.toggle('nodata',p==null);
     q('.call').hidden=!c.pit&&!low;q('.call').textContent=c.pit?(p>=1?'Tele, mehetsz!':'Boxban'):f===0?'Elfogyott!':'Menj tankolni!';
     q('.pct').textContent=p==null?'–':Math.round(p*100)+'%';
     q('.left').textContent=f!=null&&c.per?'még '+Math.floor(f/c.per)+' kör':'';
