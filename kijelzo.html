@@ -35,7 +35,18 @@ select{background:#2a2f38;color:#eee;border:1px solid #444b57;border-radius:8px;
 #go.on{background:#7a2626;border-color:#ff4d4d}
 .pos{font-weight:700;font-size:20px;color:#ffc94d;white-space:nowrap}
 .left{font-size:18px;color:#cdd3de}
-.speed{display:flex;align-items:center;gap:8px;margin-top:10px;color:#99a}
+.sets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.speed{color:#99a;font-size:14px;min-width:0}
+.car .speed select{display:block;width:100%;margin-top:4px}
+#stats{margin-top:14px;background:#1a1d23;border-radius:12px;padding:12px}
+#stats h2{font-size:18px;margin:0 0 8px}
+#stats .wrap{overflow-x:auto}
+#stats table{border-collapse:collapse;width:100%}
+#stats th,#stats td{text-align:right;padding:7px 8px;border-bottom:1px solid #2a2f38;white-space:nowrap}
+#stats th{color:#99a;font-weight:400}
+#stats th:first-child,#stats td:first-child{text-align:left}
+#stats li{margin:6px 0;line-height:1.45}
+#stats small{color:#99a}
 .car .speed select{font-size:16px;font-weight:400;padding:8px}
 .badge{color:#3aa0ff;font-weight:700}
 .bar{display:grid;grid-template-columns:repeat(15,1fr);gap:3px;margin:12px 0 6px}
@@ -48,12 +59,14 @@ dt{color:#99a}dd{margin:0;text-align:right}
 </head>
 <body>
 <header>
-<h1>Carrera pit kijelző <small>7. verzió</small></h1>
+<h1>Carrera pit kijelző <small>8. verzió</small></h1>
 <button id="connect">Csatlakozás</button>
 <button id="all">Minden eszköz</button>
 <select id="count" aria-label="Autók száma"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select>
 <button id="sound">Hang: be</button>
 <button id="demo">Demó</button>
+<button id="ana">Elemzés</button>
+<button id="clear" hidden>Elemzés törlése</button>
 <button id="reset">Mérés nullázása</button>
 </header>
 <p id="status">Nincs kapcsolat. Zárd be a Carrera Race Appot, majd nyomd meg a Csatlakozás gombot.</p>
@@ -64,6 +77,7 @@ dt{color:#99a}dd{margin:0;text-align:right}
 <div id="race"></div>
 </div>
 <div id="cars"></div>
+<section id="stats" hidden><h2>Fogyasztás elemzése</h2><div class="wrap"><table></table></div><ul></ul><small>A százalék a legnagyobb tankhoz (100%) képest értendő. A boxkiállásos körök nincsenek benne.</small></section>
 <details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div></details>
 <script>
 const SERVICE='39df7777-b1b4-b90b-57f1-7144ae4e4a6a',OUT='39df8888-b1b4-b90b-57f1-7144ae4e4a6a',NOTIFY='39df9999-b1b4-b90b-57f1-7144ae4e4a6a';
@@ -83,7 +97,7 @@ function assign(i,v){
   const j=v?who.findIndex((x,k)=>x===v&&k!==i):-1;
   if(j>=0){who[j]=who[i];store('car'+j,who[j])}   // egy név csak egy autónál lehet: helyet cserélnek
   who[i]=v;store('car'+i,v);
-  [i,j].forEach(k=>{if(k>=0){cars[k].per=null;pushSpeed(k)}});
+  [i,j].forEach(k=>{if(k>=0){cars[k].per=null;cars[k].mark=null;cars[k].began=false;pushAll(k)}});
   fillNames();render();
 }
 function fillNames(){
@@ -91,9 +105,10 @@ function fillNames(){
     const w=d.querySelector('.who');
     w.replaceChildren(new Option('Ki vezeti?',''),...names.map(v=>new Option(v,v)),new Option('+ Új név…','+'));
     w.value=who[i];
-    const sp=d.querySelector('.spd');
-    sp.replaceChildren(new Option(who[i]?'pálya szerint':'előbb válassz nevet','0'),...[10,9,8,7,6,5,4,3,2,1].map(v=>new Option(v===10?'10 (teljes)':v===1?'1 (nagyon lassú)':v,v)));
-    sp.disabled=!who[i];sp.value=speeds[who[i]]||0;
+    d.querySelectorAll('[data-k]').forEach(x=>{
+      x.replaceChildren(new Option(who[i]?'pálya':'–','0'),...[10,9,8,7,6,5,4,3,2,1].map(v=>new Option(v,v)));
+      x.disabled=!who[i];x.value=(conf[who[i]]||{})[x.dataset.k]||0;
+    });
   });
 }
 // Hang: csipogás + magyar beszéd
@@ -113,22 +128,67 @@ function speak(text,quiet){
     lastSay=u;spoke=Date.now();speechSynthesis.speak(u);
   }catch(e){}
 }
-// Sebesség vezetőnként: 1-10, a Control Unit 0-15 skálájára átszámolva. 0 = nem nyúlunk hozzá.
-let speeds={};try{speeds=JSON.parse(load('speeds'))||{}}catch(e){}
+// Vezetőnkénti beállítások: 1-10, a Control Unit 0-15 skálájára átszámolva. 0 = nem nyúlunk hozzá.
+let conf={};try{conf=JSON.parse(load('conf'))||{};if(!load('conf')){const o=JSON.parse(load('speeds'))||{};for(const k in o)conf[k]={speed:o[k]}}}catch(e){}
 let sent=[];try{sent=JSON.parse(load('sent'))||[]}catch(e){}
 let queue=[];
 function command(word,address,value){
   const a=word|address<<5,b=[74,48+(a&15),48+(a>>4),48+value,48+2];
   b.push(48+(b.slice(1).reduce((x,y)=>x+y,0)&15));return b;
 }
-function pushSpeed(i){
+const WORD={speed:0,brake:1,fuel:2};
+function push(i,k){
   if(!device||demo||!shown(i))return;
-  let v=speeds[who[i]]||0;
-  if(!v&&sent[i])v=10;        // korábban lassítottuk ezt az autót: vissza teljesre
+  const own=(conf[who[i]]||{})[k]||0;let v=own;
+  if(k==='speed'){
+    if(!v&&sent[i])v=10;      // korábban lassítottuk ezt az autót: vissza teljesre
+    sent[i]=own>0;store('sent',JSON.stringify(sent));
+  }
   if(!v)return;
-  sent[i]=(speeds[who[i]]||0)>0;store('sent',JSON.stringify(sent));
-  const m=command(0,i,Math.round(1+(v-1)*14/9));
+  const raw=Math.round(1+(v-1)*14/9),m=command(WORD[k],i,raw);
+  if(k==='fuel')setMax(i,raw);
   queue.push(m,m);
+}
+const pushAll=i=>Object.keys(WORD).forEach(k=>push(i,k));
+function tick(){   // rövid visszajelzés: a beállítás kiment a pályának
+  if(!sound||!audio)return;
+  try{const o=audio.createOscillator(),g=audio.createGain(),t=audio.currentTime;o.frequency.value=1500;g.gain.value=.25;o.connect(g).connect(audio.destination);o.start(t);o.stop(t+.09)}catch(e){}
+}
+// Fogyasztáselemzés: autó + vezető páronként gyűjtjük
+let log={};try{log=JSON.parse(load('log'))||{}}catch(e){}
+const rec=i=>log[i+'|'+who[i]]=log[i+'|'+who[i]]||{car:i,who:who[i],laps:0,time:0,used:0,fills:0,fill:0};
+function analyse(){
+  const rows=Object.values(log).filter(x=>x.laps>0||x.fills>0).map(x=>({...x,name:x.who||'Névtelen',
+    lapTime:x.laps?x.time/x.laps:null,perLap:x.laps?x.used/x.laps/15*100:null,perMin:x.time?x.used/15*100/(x.time/60000):null,full:x.fills?x.fill/x.fills/15*100:null}))
+    .sort((a,b)=>(b.perLap||0)-(a.perLap||0));
+  const notes=[],avg=(l,k)=>{const v=l.map(x=>x[k]).filter(x=>x!=null);return v.length?v.reduce((a,b)=>a+b,0)/v.length:null};
+  const good=rows.filter(x=>x.laps>=5);
+  good.forEach(x=>{
+    const o=good.filter(y=>y.car!==x.car&&y.who!==x.who);if(!o.length)return;
+    const q=k=>{const m=avg(o,k);return m&&x[k]!=null?x[k]/m:1},p=v=>Math.round((v-1)*100)+'%-kal',t=[];
+    const L=q('perLap'),M=q('perMin'),T=q('lapTime'),F=q('full');
+    if(F<.85)t.push(Math.round((1-F)*100)+'%-kal kevesebb üzemanyaggal indul ki a boxból, mint a többiek: kisebb a tankja, vagy nem tankolja tele.');
+    if(L>1.2){
+      if(M>1.15){
+        t.push('Percenként '+p(M)+' többet fogyaszt: valószínűleg hosszabban vagy jobban nyomja a gázt.');
+        const other=good.find(y=>y.car===x.car&&y.who!==x.who);
+        if(other){const m=avg(o,'perMin');t.push(other.perMin/m>1.15?'Ugyanezzel az autóval '+other.name+' is sokat fogyaszt, tehát inkább az autó, a szabályzó vagy a beállítása az ok.':'Ugyanezzel az autóval '+other.name+' kevesebbet fogyaszt, tehát inkább a vezetés az ok.')}
+        else t.push('Hogy kiderüljön, az autó vagy a vezetés az oka, cseréljetek autót és szabályzót, itt is cseréljétek meg a neveket, és menjetek még legalább 5 kört.');
+      }
+      if(T>1.15)t.push('Egy köre '+p(T)+' tovább tart, ezért egy körre több üzemanyag jut.');
+    }
+    if(t.length)notes.push(x.name+' ('+(x.car+1)+'. autó): '+t.join(' '));
+  });
+  if(!notes.length)notes.push(new Set(good.map(x=>x.car)).size<2?'Az összehasonlításhoz legalább két autó kell, autónként legalább 5 körrel.':'Nincs nagy különbség az autók között.');
+  return {rows,notes};
+}
+function showStats(){
+  if($('stats').hidden)return;
+  const {rows,notes}=analyse(),f=(v,d,u)=>v==null?'–':v.toFixed(d).replace('.',',')+u;
+  const tr=(tag,l)=>{const e=document.createElement('tr');l.forEach(x=>{const c=document.createElement(tag);c.textContent=x;e.append(c)});return e};
+  $('stats').querySelector('table').replaceChildren(tr('th',['Vezető','Autó','Kör','Átlagkör','Fogyasztás / kör','Fogyasztás / perc','Tank induláskor']),
+    ...rows.map(x=>tr('td',[x.name,x.car+1,x.laps,f(x.lapTime&&x.lapTime/1000,1,' s'),f(x.perLap,1,'%'),f(x.perMin,0,'%'),f(x.full,0,'%')])));
+  $('stats').querySelector('ul').replaceChildren(...notes.map(x=>{const e=document.createElement('li');e.textContent=x;return e}));
 }
 // Verseny
 let race=null,talk=load('talk')!=='0',spoke=0;
@@ -171,7 +231,7 @@ function raceText(){
 }
 const called=i=>who[i]||['Egyes','Kettes','Hármas','Négyes','Ötös','Hatos'][i]+' autó';
 const shown=i=>i<+$('count').value;
-const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false});
+const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false,mark:null,began:false});
 
 function build(){
   $('cars').textContent='';
@@ -182,7 +242,7 @@ function build(){
       <div class="bar">${'<i></i>'.repeat(15)}</div><div class="lvl"><div><div class="pct">–</div><div class="left"></div></div><button class="full">Most van tele</button></div>
       <dl><dt>Kör</dt><dd class="laps"></dd><dt>Utolsó / legjobb kör</dt><dd class="time"></dd>
       <dt>Fogyasztás / kör</dt><dd class="cons"></dd><dt>Boxkiállás</dt><dd class="stops"></dd></dl>
-      <label class="speed">Sebesség <select class="spd"></select></label>`;
+      <div class="sets"><label class="speed">Sebesség<select data-k="speed"></select></label><label class="speed">Fék<select data-k="brake"></select></label><label class="speed">Tank<select data-k="fuel"></select></label></div>`;
     const n=d.querySelector('input'),w=d.querySelector('.who');
     w.onchange=()=>{
       if(w.value==='+'){w.hidden=true;n.hidden=false;n.value='';n.focus();return}
@@ -193,8 +253,10 @@ function build(){
       const v=n.value.trim();n.hidden=true;w.hidden=false;
       if(v&&v!=='+'){if(!names.includes(v)){names.push(v);store('names',JSON.stringify(names))}assign(i,v)}else fillNames();
     };
-    const sp=d.querySelector('.spd');
-    sp.onchange=()=>{speeds[who[i]]=+sp.value;store('speeds',JSON.stringify(speeds));fillNames();pushSpeed(i)};
+    d.querySelectorAll('[data-k]').forEach(x=>x.onchange=()=>{
+      const o=conf[who[i]]=conf[who[i]]||{};o[x.dataset.k]=+x.value;store('conf',JSON.stringify(conf));
+      fillNames();push(i,x.dataset.k);
+    });
     d.querySelector('.full').onclick=()=>{const c=cars[i];if(c.fuel>0&&!demo){setMax(i,c.fuel);render()}};
     $('cars').append(d);return d;
   });
@@ -223,11 +285,13 @@ function render(){
 }
 function status(fuel,pit){
   cars.forEach((c,i)=>{
-    const dropped=c.fuel!=null&&fuel[i]<c.fuel;
+    const dropped=c.fuel!=null&&fuel[i]<c.fuel,rose=c.fuel!=null&&fuel[i]>c.fuel;
     if(c.stamp!=null&&c.fuel!=null&&fuel[i]<c.fuel)c.used+=c.fuel-fuel[i];
     c.fuel=fuel[i];
-    if(!demo&&c.fuel>maxes[i])setMax(i,c.fuel);
+    if(!demo&&rose&&c.fuel>maxes[i])setMax(i,c.fuel);
     if(pit[i]&&!c.pit)c.stops++;
+    if(pit[i])c.mark=null;                 // boxos kör nem számít az elemzésbe
+    if(!demo&&!pit[i]&&c.pit&&shown(i)){const l=rec(i);l.fills++;l.fill+=c.fuel;c.began=true}
     c.pit=pit[i];
     const p=c.fuel/full(i);
     if(p>LOW)c.warned=false;
@@ -248,6 +312,12 @@ function lap(i,stamp){
     if(c.laps>=2&&c.used)c.per=c.used/c.laps;
   }
   c.stamp=stamp;
+  if(!demo&&shown(i)&&!c.pit){
+    const l=rec(i);
+    if(!c.began&&c.fuel!=null){l.fills++;l.fill+=c.fuel;c.began=true}
+    if(counted&&c.mark!=null){l.laps++;l.time+=c.last;l.used+=c.used-c.mark}
+    c.mark=c.used;store('log',JSON.stringify(log));showStats();
+  }
   if(counted&&shown(i)){
     if(race)raceLap(i,before);
     if(c.warned&&!c.pit&&!c.done&&c.fuel>0)speak(called(i)+', menj tankolni!');
@@ -294,12 +364,13 @@ async function connect(all){
     say('Kapcsolódva, adatokra várok…');
     // Bluefy: ne sötétüljön el a képernyő
     try{navigator.bluetooth.setScreenDimEnabled&&navigator.bluetooth.setScreenDimEnabled(true)}catch(e){}
-    cars.forEach((c,i)=>pushSpeed(i));
+    cars.forEach((c,i)=>pushAll(i));
     let busy=false;
     timer=setInterval(async()=>{
       if(busy||(waiting&&Date.now()-waiting<1000))return;
       busy=true;waiting=Date.now();
-      try{await out.writeValue(new Uint8Array(queue.shift()||[63]))}catch(e){waiting=null}
+      const m=queue.shift();
+      try{await out.writeValue(new Uint8Array(m||[63]));if(m&&!queue.length)tick()}catch(e){waiting=null}
       busy=false;
     },150);
   }catch(e){if(me===session){stop();say('Nem sikerült: '+(e&&e.message||e)+' (Zárd be teljesen a Carrera Race Appot, és próbáld újra.)')}}
@@ -323,6 +394,8 @@ $('demo').onclick=()=>{
     status(fuel,pit);
   },600);
 };
+$('ana').onclick=()=>{const h=$('stats').hidden=!$('stats').hidden;$('clear').hidden=h;$('ana').textContent=h?'Elemzés':'Elemzés bezárása';showStats()};
+$('clear').onclick=()=>{log={};store('log','{}');cars.forEach(c=>{c.mark=null;c.began=false});showStats()};
 $('reset').onclick=()=>{race=null;clearRun();render()};
 $('go').onclick=()=>{if(race&&!race.over){race=null;render()}else startRace()};
 $('laps').onchange=()=>store('laps',$('laps').value);if(load('laps'))$('laps').value=load('laps');
