@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Carrera pit kijelző</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#101216;color:#eee;font:16px system-ui,sans-serif;padding:14px}
+header{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+h1{font-size:20px;margin:0 auto 0 0}
+button{background:#2a2f38;color:#eee;border:1px solid #444b57;border-radius:8px;padding:12px 16px;min-height:46px;font:inherit;cursor:pointer;touch-action:manipulation}
+select{background:#2a2f38;color:#eee;border:1px solid #444b57;border-radius:8px;padding:10px;min-height:46px;font:inherit}
+.car[hidden]{display:none}
+#diag{margin-top:16px;color:#99a;font-size:14px;overflow-wrap:anywhere}
+#diag summary{padding:8px 0}
+#status{margin:0 0 12px;color:#aab}
+#cars{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px}
+.car{background:#1a1d23;border:2px solid #2a2f38;border-radius:12px;padding:12px}
+.car.pit{border-color:#3aa0ff}
+.car.low{border-color:#ff4d4d}
+.top{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.car input{background:none;border:0;color:#fff;font:600 18px system-ui;width:60%}
+.badge{color:#3aa0ff;font-weight:700}
+.bar{display:grid;grid-template-columns:repeat(15,1fr);gap:3px;margin:12px 0 6px}
+.bar i{height:56px;border-radius:3px;background:#2a2f38}
+.bar i.g{background:#35d06a}.bar i.r{background:#ff4d4d}
+.pct{font-size:56px;line-height:1.1;font-weight:700}
+dl{display:grid;grid-template-columns:auto auto;gap:4px 10px;margin:8px 0 0}
+dt{color:#99a}dd{margin:0;text-align:right}
+</style>
+</head>
+<body>
+<header>
+<h1>Carrera pit kijelző</h1>
+<button id="connect">Csatlakozás</button>
+<button id="all">Minden eszköz</button>
+<select id="count" aria-label="Autók száma"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select>
+<button id="demo">Demó</button>
+<button id="reset">Mérés nullázása</button>
+</header>
+<p id="status">Nincs kapcsolat. Zárd be a Carrera Race Appot, majd nyomd meg a Csatlakozás gombot.</p>
+<div id="cars"></div>
+<details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div></details>
+<script>
+const SERVICE='39df7777-b1b4-b90b-57f1-7144ae4e4a6a',OUT='39df8888-b1b4-b90b-57f1-7144ae4e4a6a',NOTIFY='39df9999-b1b4-b90b-57f1-7144ae4e4a6a';
+const $=id=>document.getElementById(id);
+const say=t=>$('status').textContent=t;
+let cars,els=[],timer=null,device=null,waiting=null,session=0;
+const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,last:null,best:null,stamp:null});
+
+function build(){
+  $('cars').textContent='';
+  cars=Array.from({length:6},fresh);
+  els=cars.map((_,i)=>{
+    const d=document.createElement('div');d.className='car';
+    d.innerHTML=`<div class="top"><input aria-label="Név"><span class="badge"></span></div>
+      <div class="bar">${'<i></i>'.repeat(15)}</div><div class="pct">–</div>
+      <dl><dt>Kör</dt><dd class="laps"></dd><dt>Utolsó / legjobb kör</dt><dd class="time"></dd>
+      <dt>Fogyasztás / kör</dt><dd class="cons"></dd><dt>Boxkiállás</dt><dd class="stops"></dd></dl>`;
+    const n=d.querySelector('input');let name='';
+    try{name=localStorage.getItem('car'+i)||''}catch(e){}
+    n.value=name||(i+1)+'. autó';
+    n.onchange=()=>{try{localStorage.setItem('car'+i,n.value)}catch(e){}};
+    $('cars').append(d);return d;
+  });
+  render();
+}
+const sec=ms=>ms==null?'–':(ms/1000).toFixed(2)+' s';
+function render(){
+  cars.forEach((c,i)=>{
+    const d=els[i],q=s=>d.querySelector(s),f=c.fuel;
+    d.hidden=i>=+$('count').value;
+    d.classList.toggle('pit',c.pit);
+    d.classList.toggle('low',f!=null&&f<=3&&!c.pit);
+    q('.badge').textContent=c.pit?'BOXBAN':'';
+    d.querySelectorAll('.bar i').forEach((s,k)=>s.className=f!=null&&k<f?(f<=3?'r':'g'):'');
+    q('.pct').textContent=f==null?'–':Math.round(f/15*100)+'%';
+    q('.laps').textContent=c.laps;
+    q('.time').textContent=sec(c.last)+' / '+sec(c.best);
+    q('.cons').textContent=c.laps?(c.used/15*100/c.laps).toFixed(1)+'%':'–';
+    q('.stops').textContent=c.stops;
+  });
+}
+function status(fuel,pit){
+  cars.forEach((c,i)=>{
+    if(c.stamp!=null&&c.fuel!=null&&fuel[i]<c.fuel)c.used+=c.fuel-fuel[i];
+    c.fuel=fuel[i];
+    if(pit[i]&&!c.pit)c.stops++;
+    c.pit=pit[i];
+  });
+  render();
+}
+function lap(i,stamp){
+  const c=cars[i];if(!c)return;
+  if(c.stamp!=null&&stamp>c.stamp){
+    c.last=stamp-c.stamp;c.laps++;
+    if(c.best==null||c.last<c.best)c.best=c.last;
+  }
+  c.stamp=stamp;render();
+}
+// Control Unit üzenetek feldolgozása (a carreralib nyílt forráskódú protokollja alapján)
+function parse(bytes){
+  let b=Array.from(bytes);
+  if(b[b.length-1]===36){           // '$' végű BLE üzenet: hiányzik a kezdő '?'
+    b.pop();if(b.length===5)return; // verzióválasz
+    b.unshift(63);
+  }
+  if(b[0]!==63||b.length<12)return;
+  const n=k=>b[k]&15;
+  const ok=end=>{let s=0;for(let k=1;k<end;k++)s+=b[k];return (s&15)===n(end)};
+  if(b[1]===58){
+    if(!(b.length>=16&&(ok(15)||(b.length>=18&&ok(17)))))return;
+    const mask=n(12)|n(13)<<4;
+    status([0,1,2,3,4,5].map(i=>n(2+i)),[0,1,2,3,4,5].map(i=>!!(mask&1<<i)));
+    say((n(11)&1)?'Kapcsolódva.':'Kapcsolódva. A tankfunkció ki van kapcsolva a Control Uniton.');
+  }else{
+    if(!ok(11))return;
+    const t=[6,7,4,5,2,3,0,1].reduce((v,shift,k)=>v+n(2+k)*16**shift,0);
+    if(n(10)===1)lap(n(1)-1,t);
+  }
+}
+function stop(){
+  session++;clearInterval(timer);timer=null;waiting=null;
+  if(device){const d=device;device=null;if(d.gatt.connected)d.gatt.disconnect()}
+}
+async function connect(all){
+  if(!navigator.bluetooth){say('Ez a böngésző nem tud Bluetoothozni. iPaden a Bluefy appban nyisd meg ezt a címet.');return}
+  stop();build();const me=session;let count=0;
+  try{
+    say('Keresés…');
+    const d=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:[SERVICE]}:{filters:[{name:'Control_Unit'},{services:[SERVICE]}],optionalServices:[SERVICE]});
+    device=d;
+    d.addEventListener('gattserverdisconnected',()=>{if(me===session){stop();say('Megszakadt a kapcsolat. Nyomd meg újra a Csatlakozást.')}});
+    const svc=await (await d.gatt.connect()).getPrimaryService(SERVICE);
+    const out=await svc.getCharacteristic(OUT),inp=await svc.getCharacteristic(NOTIFY);
+    inp.addEventListener('characteristicvaluechanged',e=>{waiting=null;const v=e.target.value,u=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);count++;$('log').textContent=count+' üzenet, utolsó: '+String.fromCharCode(...u);parse(u)});
+    await inp.startNotifications();
+    say('Kapcsolódva, adatokra várok…');
+    // Bluefy: ne sötétüljön el a képernyő
+    try{navigator.bluetooth.setScreenDimEnabled&&navigator.bluetooth.setScreenDimEnabled(true)}catch(e){}
+    let busy=false;
+    timer=setInterval(async()=>{
+      if(busy||(waiting&&Date.now()-waiting<1000))return;
+      busy=true;waiting=Date.now();
+      try{await out.writeValue(new Uint8Array([63]))}catch(e){waiting=null}
+      busy=false;
+    },150);
+  }catch(e){if(me===session){stop();say('Nem sikerült: '+(e&&e.message||e)+' (Zárd be teljesen a Carrera Race Appot, és próbáld újra.)')}}
+}
+$('connect').onclick=()=>connect(false);
+$('all').onclick=()=>connect(true);
+$('count').onchange=()=>{try{localStorage.setItem('count',$('count').value)}catch(e){}render()};
+try{const n=localStorage.getItem('count');if(n)$('count').value=n}catch(e){}
+$('demo').onclick=()=>{
+  stop();build();say('Demó mód: kitalált adatok.');
+  let t=0;const fuel=[15,15,15,15,15,15];
+  timer=setInterval(()=>{
+    t++;const pit=fuel.map(()=>false);
+    [0,1].forEach(i=>{
+      if(fuel[i]<=1||(pit[i]=cars[i].pit&&fuel[i]<15)){pit[i]=true;fuel[i]=Math.min(15,fuel[i]+2)}
+      else{if(t%(i?3:5)===0)fuel[i]--;if(t%8===i*3)lap(i,t*900+i*137*(t%5))}
+    });
+    status(fuel,pit);
+  },600);
+};
+$('reset').onclick=()=>{cars.forEach(c=>Object.assign(c,fresh(),{fuel:c.fuel,pit:c.pit}));render()};
+build();
+</script>
+</body>
+</html>
