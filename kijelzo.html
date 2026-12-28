@@ -43,6 +43,11 @@ select{background:#2a2f38;color:#eee;border:1px solid #444b57;border-radius:8px;
 .sets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
 .speed{color:#99a;font-size:14px;min-width:0}
 .car .speed select{display:block;width:100%;margin-top:4px}
+#help{margin-bottom:12px;background:#1a1d23;border-radius:12px;padding:14px 16px;line-height:1.5}
+#help h2{font-size:18px;margin:16px 0 6px}
+#help h2:first-child{margin-top:0}
+#help dl{grid-template-columns:minmax(110px,max-content) 1fr;gap:6px 16px;margin:0}
+#help dt{color:#fff;font-weight:600}#help dd{text-align:left;color:#cdd3de}
 #stats{margin-top:14px;background:#1a1d23;border-radius:12px;padding:12px}
 #stats h2{font-size:18px;margin:0 0 8px}
 #stats .wrap{overflow-x:auto}
@@ -64,17 +69,46 @@ dt{color:#99a}dd{margin:0;text-align:right}
 </head>
 <body>
 <header>
-<h1>Carrera pit kijelző <small>10. verzió</small></h1>
+<h1>Carrera pit kijelző <small>11. verzió</small></h1>
 <button id="connect">Csatlakozás</button>
 <button id="all">Minden eszköz</button>
 <select id="count" aria-label="Autók száma"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select>
 <button id="sound">Hang: be</button>
 <button id="demo">Demó</button>
+<button id="helpb">Súgó</button>
 <button id="ana">Elemzés</button>
 <button id="clear" hidden>Elemzés törlése</button>
 <button id="reset">Mérés nullázása</button>
 </header>
 <p id="status">Nincs kapcsolat. Zárd be a Carrera Race Appot, majd nyomd meg a Csatlakozás gombot.</p>
+<section id="help" hidden>
+<h2>Tank beállítása (1–10)</h2>
+<dl>
+<dt>Mit jelent?</dt><dd>Mekkora az autó tankja, vagyis mennyi üzemanyag fér bele. Nem azt mutatja, hogy most mennyi van benne.</dd>
+<dt>10</dt><dd>A legnagyobb tank, ezzel mehetsz a legtöbb kört.</dd>
+<dt>7</dt><dd>Nagyjából a pálya gyári beállítása.</dd>
+<dt>5</dt><dd>Kb. fele akkora tank, kb. feleannyi kör.</dd>
+<dt>1</dt><dd>Nagyon kicsi tank, szinte azonnal tankolni kell.</dd>
+<dt>pálya</dt><dd>Az oldal nem állítja, marad, ami a Control Uniton van.</dd>
+<dt>Tipp</dt><dd>Átállítás után egyszer tankold tele az autót. Akinek hamar kifogy, annak adj nagyobb számot.</dd>
+</dl>
+<h2>Számok a tank körül</h2>
+<dl>
+<dt>87%</dt><dd>Ennyi üzemanyag van most az autóban.</dd>
+<dt>kb. 12 kör</dt><dd>Becslés: ennyi kört mehet még tankolás nélkül. Két kör után jelenik meg.</dd>
+<dt>Fogyasztás / kör</dt><dd>A tank ekkora része fogy el egy kör alatt.</dd>
+<dt>Boxkiállás</dt><dd>Hányszor hajtott be a boxba.</dd>
+<dt>Most van tele</dt><dd>Akkor nyomd meg, ha az autó tele van, de nem 100%-ot mutat. Csak a kijelzést igazítja, nem tankol.</dd>
+<dt>Piros keret</dt><dd>Kevés az üzemanyag, menj tankolni.</dd>
+<dt>Tankolás</dt><dd>Állj be a boxba, és tartsd nyomva a szabályzón a sávváltó gombot.</dd>
+</dl>
+<h2>Sebesség és fék (1–10)</h2>
+<dl>
+<dt>Sebesség</dt><dd>10 a teljes sebesség, kisebb számmal lassabb és könnyebben vezethető az autó.</dd>
+<dt>Fék</dt><dd>Nagyobb számmal erősebben fékez, amikor elengeded a gázt.</dd>
+</dl>
+<p>A beállítások a névhez tartoznak: ha valaki másik autót kap, vele mennek.</p>
+</section>
 <div class="racebar">
 <select id="laps" aria-label="Verseny hossza"><option value="3">3 kör</option><option value="5">5 kör</option><option value="10" selected>10 kör</option><option value="15">15 kör</option><option value="20">20 kör</option><option value="30">30 kör</option><option value="50">50 kör</option></select>
 <button id="go">Verseny indítása</button>
@@ -445,6 +479,7 @@ $('demo').onclick=()=>{
   },600);
 };
 $('file').onchange=()=>{const f=$('file').files[0];if(f&&shot)takePhoto(f,shot)};
+$('helpb').onclick=()=>{const h=$('help').hidden=!$('help').hidden;$('helpb').textContent=h?'Súgó':'Súgó bezárása'};
 $('ana').onclick=()=>{const h=$('stats').hidden=!$('stats').hidden;$('clear').hidden=h;$('ana').textContent=h?'Elemzés':'Elemzés bezárása';showStats()};
 $('clear').onclick=()=>{log={};store('log','{}');cars.forEach(c=>{c.mark=null;c.began=false});showStats()};
 $('reset').onclick=()=>{race=null;clearRun();render()};
