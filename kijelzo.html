@@ -25,11 +25,14 @@ header{display:flex;align-items:center;gap:10px;margin-bottom:12px}
 h1{margin:0;font-size:24px;line-height:1}
 #status{margin:0 auto 0 6px;color:var(--soft);line-height:1.2}
 body.linked #connect{display:none}
-.start{display:grid;grid-template-columns:auto auto 1fr auto;align-items:center;gap:10px;margin-bottom:12px}
+.start{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;align-items:center;gap:10px;margin-bottom:12px}
 .start select{width:auto;font-weight:700}
 #go{font-size:20px;min-height:56px;padding:8px 26px}
 #go.on{background:transparent;border-color:var(--ink)}
-#laps{min-height:56px}
+#laps{min-height:56px;max-width:210px}
+#red{min-height:56px;min-width:150px;font-size:24px;background:var(--red);border-color:var(--red);color:#fff}
+#red.resume{background:#1f8a45;border-color:#1f8a45}
+body.stopped #cars{outline:6px solid var(--red)}
 #race{font-size:32px;font-weight:700;line-height:1.05;padding:0 10px}
 #lights{display:flex;gap:8px;background:var(--ink);border-radius:8px;padding:8px 10px}
 #lights i{width:38px;height:38px;border-radius:50%;background:#3a4047}
@@ -37,7 +40,8 @@ body.linked #connect{display:none}
 #lights.go i{background:#37d067}
 #cars{display:flex;flex-direction:column;background:var(--road);color:#fff;border-radius:10px;overflow:hidden}
 .car{display:grid;grid-template-columns:58px minmax(150px,200px) 1fr 114px 206px;align-items:center;gap:14px;padding:14px 16px 14px 14px;min-height:164px}
-.car+.car,.ghost{border-top:3px dashed #8d969e}
+.car,.ghost{border-top:3px dashed #8d969e}
+.car.top1{border-top-color:transparent}
 .pos{font-size:64px;font-weight:700;line-height:1;text-align:center}
 .pos.idle{font-size:26px;width:46px;height:46px;line-height:42px;border:2px solid #aeb7be;border-radius:50%;justify-self:center}
 .first .pos{color:var(--flag)}
@@ -88,11 +92,12 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 .sheet dl.x{display:grid;grid-template-columns:minmax(110px,max-content) 1fr;gap:6px 18px;margin:0}
 .x dt{font-weight:700}.x dd{margin:0}
 .sheet ol{padding-left:22px;margin:0}.sheet li{margin:5px 0}
-#stats .wrap{overflow-x:auto}
-#stats table{border-collapse:collapse;width:100%}
-#stats th,#stats td{text-align:right;padding:9px 8px;border-bottom:1px solid #c6ccd1;white-space:nowrap}
-#stats th{color:var(--soft);font-weight:500}
-#stats th:nth-child(-n+2),#stats td:nth-child(-n+2){text-align:left}
+.wrap{overflow-x:auto}
+.res{padding:10px 0;border-top:1px solid #c6ccd1}.res p{margin:0;color:var(--soft)}.res ol{list-style:none;padding:0}.res li b{display:inline-block;min-width:26px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:right;padding:9px 8px;border-bottom:1px solid #c6ccd1;white-space:nowrap}
+th{color:var(--soft);font-weight:500}
+th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 #stats{width:min(980px,calc(100vw - 32px))}
 #diag{margin-top:18px;color:var(--soft);overflow-wrap:anywhere}
 #diag summary{padding:8px 0}
@@ -115,7 +120,11 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 </header>
 <div class="start">
 <button id="go" class="main">Verseny indítása</button>
-<select id="laps" aria-label="Verseny hossza"><option value="3">3 kör</option><option value="5">5 kör</option><option value="10" selected>10 kör</option><option value="15">15 kör</option><option value="20">20 kör</option><option value="30">30 kör</option><option value="50">50 kör</option></select>
+<select id="laps" aria-label="Verseny fajtája">
+<optgroup label="Verseny körre"><option value="L3">3 kör</option><option value="L5">5 kör</option><option value="L10" selected>10 kör</option><option value="L15">15 kör</option><option value="L20">20 kör</option><option value="L30">30 kör</option><option value="L50">50 kör</option></optgroup>
+<optgroup label="Verseny időre"><option value="T3">3 perces verseny</option><option value="T5">5 perces verseny</option><option value="T10">10 perces verseny</option><option value="T15">15 perces verseny</option></optgroup>
+<optgroup label="Időmérő edzés"><option value="Q2">2 perces időmérő</option><option value="Q3">3 perces időmérő</option><option value="Q5">5 perces időmérő</option></optgroup></select>
+<button id="red" hidden>Állj!</button>
 <div id="race" aria-live="polite"></div>
 <div id="lights" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
 </div>
@@ -124,6 +133,7 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 <dialog id="menu" aria-label="Menü"><div class="sheet">
 <div class="dh"><h2>Menü</h2><button data-close>Bezárás</button></div>
 <div class="menu">
+<button id="resb">Eredmények és rekordok</button>
 <button id="ana">Fogyasztás elemzése</button>
 <button id="helpb">Súgó és szellemautó</button>
 <button id="sound"></button>
@@ -134,8 +144,11 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 <label>Autók száma<select id="count"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select></label>
 </div>
 <details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div></details>
-<p class="note">16. verzió</p>
+<p class="note">17. verzió</p>
 </div></dialog>
+<dialog id="results" aria-label="Eredmények és rekordok"><div class="sheet"><div class="dh"><h2>Eredmények és rekordok</h2><button data-close>Bezárás</button></div>
+<h2>Legjobb körök</h2><div id="recs"></div><h2>Lefutott versenyek</h2><div id="hist"></div>
+<p class="menu"><button id="clrec">Rekordok törlése</button><button id="clhist">Eredmények törlése</button></p></div></dialog>
 <dialog id="help" aria-label="Súgó"><div class="sheet"><div class="dh"><h2>Súgó</h2><button data-close>Bezárás</button></div>
 <h2>Tank beállítása (1–10)</h2>
 <dl class="x">
@@ -179,7 +192,11 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 <dl class="x">
 <dt>Rajt</dt><dd>A Verseny indítása gomb a pálya rajtlámpáját is elindítja, és mindenki tele tankkal indul.</dd>
 <dt>Kiugrás</dt><dd>Aki a piros lámpák alatt gázt ad, kiugrott. A rajt magától újraindul.</dd>
-<dt>+1,2 mp</dt><dd>Ennyivel van az első mögött.</dd>
+<dt>Lemaradás</dt><dd>+1,2: ennyi másodperccel van az első mögött.</dd>
+<dt>Állj!</dt><dd>Piros zászló: minden autó megáll, a szellem is. Tegyétek vissza, ami kiesett, majd nyomd meg a Folytatást. A körök, a sorrend és az üzemanyag megmarad.</dd>
+<dt>Időre</dt><dd>Aki a legtöbb kört teszi meg, az nyer. Ha lejár az idő, mindenki befejezi a megkezdett körét.</dd>
+<dt>Időmérő</dt><dd>Csak a legjobb kör számít. A végén kiírja a rajtsorrendet.</dd>
+<dt>Rekordok</dt><dd>Autónként és vezetőnként külön. Ha átépítitek a pályát, töröld őket: Menü, Eredmények és rekordok.</dd>
 </dl>
 <p>A beállítások a névhez tartoznak: ha valaki másik autót kap, vele mennek. Ha egy autó nem volt a pályán a beállításkor, tedd fel, és nyomd meg a Beállítások újraküldése gombot.</p>
 <p>Az üzemanyag-számítás és a pálya parancsai a flatout / RaceLab és a carreralib nyílt forráskódú projektek leírása alapján készültek (MIT licenc).</p>
@@ -350,76 +367,168 @@ function showStats(){
 }
 // Verseny
 let race=null,talk=load('talk')!=='0',spoke=0;
-const order=()=>cars.map((c,i)=>i).filter(shown).sort((a,b)=>cars[b].laps-cars[a].laps||(cars[a].stamp??Infinity)-(cars[b].stamp??Infinity)||a-b);
+const order=()=>cars.map((c,i)=>i).filter(shown).sort((a,b)=>race&&race.kind==='Q'?(cars[a].best??Infinity)-(cars[b].best??Infinity)||a-b:cars[b].laps-cars[a].laps||(cars[a].stamp??Infinity)-(cars[b].stamp??Infinity)||a-b);
 const place=n=>['első','második','harmadik','negyedik','ötödik','hatodik'][n];
 function comment(text,force){   // a kommentátor nem beszél bele a másikba, csak a fontosat mondja mindig
   if(!talk||(!force&&Date.now()-spoke<3500))return;
   speak(text,true);
 }
 function clearRun(){ghost={laps:0,stamp:null,last:null,best:null};cars.forEach(c=>Object.assign(c,fresh(),{fuel:c.fuel,pit:c.pit,per:c.per}))}
+const sp=ms=>(ms/1000).toFixed(1).replace('.',',')+' másodperc';      // kimondva
+const mmss=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
+const elapsed=()=>race.acc+(race.run?Date.now()-race.run:0);
 function startRace(){
   if(!timer){$('race').textContent='Előbb csatlakozz a pályához.';return}
-  clearRun();race={laps:+$('laps').value,over:false,winner:null,best:null,last:false,lights:demo?null:'arm',since:Date.now(),pressed:0};
-  comment(race.laps+' körös verseny! Készüljetek!',true);render();drive();
+  const v=$('laps').value,kind=v[0],n=+v.slice(1);
+  clearRun();race={kind,laps:kind==='L'?n:Infinity,limit:kind==='L'?Infinity:n*60000,label:$('laps').selectedOptions[0].textContent,acc:0,run:demo?Date.now():null,flag:false,red:null,
+    over:false,winner:null,best:null,last:false,lights:demo?null:'arm',since:Date.now(),pressed:0};
+  comment((kind==='L'?n+' körös verseny!':kind==='T'?n+' perces verseny!':n+' perces időmérő!')+' Készüljetek!',true);render();drive();
+}
+// Piros zászló: a Control Unit Start gombja futó versenyben mindenkit megállít, a tankhoz nem nyúl
+function pause(){race.acc=elapsed();race.run=null;race.held=Date.now();cars.forEach(c=>c.skip=true);ghost.skip=true}
+function redFlag(){
+  if(!race||race.over||race.lights||race.red)return;
+  pause();race.red=demo?'held':'stop';
+  if(!demo){race.pressed=Date.now();queue.unshift(button(2))}
+  speak('Piros zászló! Mindenki megáll.');render();
+}
+function resume(){
+  if(!race||race.red!=='held')return;
+  race.red=null;race.resume=true;
+  if(demo){go();render();return}
+  race.lights='armed';race.since=Date.now();pressStart();render();
+}
+function go(){      // zöld: az órák továbbmennek, a várakozást kivesszük a köridőkből
+  race.lights=null;race.run=Date.now();
+  if(race.resume){
+    const d=Math.max(0,Date.now()-race.held-500);
+    cars.forEach(c=>{if(c.stamp!=null)c.stamp+=d});if(ghost.stamp!=null)ghost.stamp+=d;
+    if(race.flagAt)race.flagAt+=d+500;
+    race.resume=false;comment('Zöld! Megy tovább a verseny!',true);
+  }else comment('Rajt!',true);
 }
 // A rajtlámpa a Control Uniton: Start = mindenki áll, 5 piros; még egy Start = visszaszámlálás
 function pressStart(){race.pressed=Date.now();queue.push(button(2))}
 function drive(){
-  if(!race||!race.lights||demo)return;
+  if(!race||demo||race.over)return;
+  if(!race.lights){
+    if(race.red==='stop'){
+      if(phase===1)race.red='held';
+      else if(phase===0&&Date.now()-race.pressed>2000){race.pressed=Date.now();queue.unshift(button(2))}
+    }else if(!race.red&&race.run&&phase===1){pause();race.red='held';speak('Piros zászló! Mindenki megáll.')}   // a pályán nyomtak Startot
+    else if(race.red==='held'&&(phase===0||phase===7)){race.red=null;race.resume=true;go()}                     // a pályán engedték tovább
+    return;
+  }
   const now=Date.now(),L=race.lights,set=v=>{race.lights=v;race.since=now};
   if(L==='arm'){
     if(phase===1)set('armed');
     else if(phase>=2&&phase<=6)set('count');
     else if((phase===0||phase===9)&&now-race.pressed>2500){
       if(phase===0&&now-race.since>9000){set(null);race.manual=true;return}
-      queue.push(command(6,0,9,1));pressStart();      // az első parancs miatt a rajtnál mindenki tele tankot kap
+      if(!race.resume)queue.push(command(6,0,9,1));pressStart();      // az első parancs miatt a rajtnál mindenki tele tankot kap
     }
   }else if(L==='armed'){
     if(phase>=2&&phase<=6)set('count');
-    else if(phase===0&&now-race.since>1500){race=null;render()}          // a Control Uniton megszakították
+    else if(phase===0&&now-race.since>1500){if(race.resume)go();else race=null;render()}          // a Control Uniton megszakították
     else if(phase===1&&now-race.since>4000&&now-race.pressed>2500)pressStart();
   }else if(L==='count'){
-    if(phase===0||phase===7){set(null);comment('Rajt!',true)}
+    if(phase===0||phase===7)go();
     else if(phase===8||phase===9){set('arm');race.pressed=now;comment('Kiugrás! Újra rajtolunk.',true)}
   }
 }
+function finish(){
+  race.over=true;race.run=null;const o=order(),kind=race.kind;
+  if(kind!=='L'){
+    const w=o[0];race.winner=w;
+    if(cars[w].laps)comment(kind==='Q'?called(w)+' indul az első helyről, '+sp(cars[w].best)+'!':called(w)+' nyert! Gratulálunk!',true);
+  }
+  if(!demo&&o.some(i=>cars[i].laps)){
+    const rows=o.filter(i=>cars[i].stamp!=null).map((i,n)=>({who:called(i),car:model[i]?carName(model[i]).split(',')[0]:'',laps:cars[i].laps,best:cars[i].best,gap:n?gap(o[0],i):''}));
+    results.unshift({d:Date.now(),label:race.label,kind,rows});results=results.slice(0,40);store('results',JSON.stringify(results));
+  }
+}
+function watch(){       // idő, és aki nem ér célba
+  if(!race||race.over||race.red||race.lights||!race.run)return;
+  const left=race.limit-elapsed(),now=Date.now();
+  if(!race.flag&&left<=60000&&race.limit>60000&&!race.minute){race.minute=true;comment('Még egy perc!',true)}
+  if(!race.flag&&left<=0){race.flag=true;race.flagAt=now;comment('Lejárt az idő! Mindenki befejezi a körét.',true)}
+  if(race.flag&&(order().every(k=>cars[k].done||cars[k].stamp==null)||now-race.flagAt>45000)){finish();render()}
+}
 function raceLap(i,before){
-  const c=cars[i],now=order();
+  const c=cars[i],now=order(),at=now.indexOf(i);
   if(c.done||race.over)return;
-  if(race.winner!=null||c.laps>=race.laps){
+  if(race.flag||c.laps>=race.laps){
     c.done=true;
-    const at=now.indexOf(i);
-    if(race.winner==null){race.winner=i;comment(called(i)+' nyert! Gratulálunk!',true)}
-    else comment(called(i)+' a '+place(at)+' helyen ért célba.',true);
-    if(now.every(k=>cars[k].done||cars[k].stamp==null)){race.over=true}
+    if(race.kind==='L'){
+      if(race.winner==null){race.winner=i;race.flag=true;race.flagAt=Date.now();comment(called(i)+' nyert! Gratulálunk!',true)}
+      else comment(called(i)+' a '+place(at)+' helyen ért célba.',true);
+    }
+    watch();return;
+  }
+  if(c.skipped)return;
+  if(race.kind==='Q'){
+    if(c.last===c.best&&at===0)comment(called(i)+' az élen, '+sp(c.last)+'!');
+    else if(c.last===c.best&&before.indexOf(i)>at)comment(called(i)+' már a '+place(at)+' helyen!');
     return;
   }
   const record=race.best!=null&&c.last<race.best;
   if(race.best==null||record)race.best=c.last;
-  if(now[0]===i&&c.laps===race.laps-1&&!race.last){race.last=true;comment('Utolsó kör! '+called(i)+' vezet.',true);return}
-  const passed=now.slice(now.indexOf(i)+1).some(k=>cars[k].laps>0&&before.indexOf(k)<before.indexOf(i));
-  if(passed&&c.laps>1)comment('Előzés! '+called(i)+' már a '+place(now.indexOf(i))+' helyen!');
-  else if(record)comment('Leggyorsabb kör! '+called(i)+', '+(c.last/1000).toFixed(1).replace('.',',')+' másodperc.');
+  if(at===0&&c.laps===race.laps-1&&!race.last){race.last=true;comment('Utolsó kör! '+called(i)+' vezet.',true);return}
+  const passed=now.slice(at+1).some(k=>cars[k].laps>0&&before.indexOf(k)<before.indexOf(i));
+  if(passed&&c.laps>1)comment('Előzés! '+called(i)+' már a '+place(at)+' helyen!');
+  else if(record)comment('Leggyorsabb kör! '+called(i)+', '+sp(c.last)+'.');
+}
+// Rekordok: autó + vezető páronként a legjobb kör, és a lefutott versenyek
+let records={},results=[];
+try{records=JSON.parse(load('records'))||{}}catch(e){}
+try{const x=JSON.parse(load('results'));if(Array.isArray(x))results=x}catch(e){}
+function record(i){
+  const c=cars[i];if(demo||!who[i]||c.last<1500)return;
+  const key=(model[i]||i)+'|'+who[i],old=records[key],top=Math.min(Infinity,...Object.values(records).map(x=>x.best));
+  if(old&&c.last>=old.best)return;
+  records[key]={car:model[i]||i,who:who[i],best:c.last,d:Date.now()};store('records',JSON.stringify(records));
+  if(top<Infinity&&c.last<top)comment('Új pályacsúcs! '+who[i]+', '+sp(c.last)+'!',true);
+  else if(old)comment(who[i]+', új egyéni csúcs! '+sp(c.last)+'.');
+}
+const day=d=>new Date(d).toLocaleDateString('hu-HU',{month:'long',day:'numeric'});
+function showResults(){
+  const el=(t,x)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;return e},rs=Object.values(records).sort((a,b)=>a.best-b.best);
+  if(rs.length){
+    const t=el('table'),row=(tag,l)=>{const e=el('tr');l.forEach(x=>e.append(el(tag,x)));t.append(e)};
+    row('th',['Vezető','Autó','Legjobb kör','Mikor']);rs.forEach(x=>row('td',[x.who,carName(x.car).split(',')[0],sec(x.best),day(x.d)]));
+    const w=el('div');w.className='wrap';w.append(t);$('recs').replaceChildren(w);
+  }else $('recs').replaceChildren(el('p','Még nincs rekord. Válaszd ki a vezetőket, és menjetek pár kört.'));
+  $('hist').replaceChildren(...(results.length?results.map(x=>{
+    const e=el('div'),o=el('ol');e.className='res';e.append(el('p',day(x.d)+' '+new Date(x.d).toLocaleTimeString('hu-HU',{hour:'2-digit',minute:'2-digit'})+', '+x.label));
+    x.rows.forEach((y,n)=>{const l=el('li');l.append(el('b',(n+1)+'.'),y.who+(y.car?' ('+y.car+')':'')+', '+(x.kind==='Q'?'':y.laps+' kör, ')+'legjobb '+sec(y.best)+(y.gap?', lemaradás '+y.gap:''));o.append(l)});
+    e.append(o);return e;
+  }):[el('p','Még nincs lefutott verseny.')]));
 }
 function gap(a,b){   // lemaradás az elsőhöz képest, a célvonalon mérve
   if(a===b)return '';
+  if(race.kind==='Q')return cars[b].best&&cars[a].best?'+'+((cars[b].best-cars[a].best)/1000).toFixed(2).replace('.',','):'';
   const d=cars[a].laps-cars[b].laps,t=cars[b].stamp-cars[a].stamp;
   if(d===0)return t>0?'+'+(t/1000).toFixed(1).replace('.',','):'';
   return d===1&&t<0&&race.winner==null?'':'-'+d+' kör';
 }
 function raceText(){
   if(!race)return '';
+  if(race.lights&&race.resume)return race.lights==='count'?'Figyelem…':'Mindjárt indulunk, ne nyomjátok a gázt!';
   if(race.lights==='armed')return 'Készüljetek! Ne nyomjátok a gázt!';
   if(race.lights==='count')return 'Figyelem…';
   if(race.lights)return phase>=8?'Kiugrás! Újra rajtolunk.':'Rajt előkészítése…';
-  const o=order();
-  if(race.winner!=null)return called(race.winner)+(race.over?' nyert! Vége a versenynek.':' nyert!');
+  if(race.red)return 'Piros zászló!';
+  const o=order(),k=race.kind;
+  if(race.over)return k==='Q'?'Rajtsorrend: '+o.filter(i=>cars[i].best!=null).map((i,n)=>(n+1)+'. '+called(i)).join(', '):race.winner!=null&&cars[race.winner].laps?called(race.winner)+' nyert!':'Vége';
+  if(k==='L'&&race.winner!=null)return called(race.winner)+' nyert!';
+  if(race.flag)return 'Lejárt, utolsó kör!';
+  if(k!=='L'&&race.run)return mmss(race.limit-elapsed());
   if(cars[o[0]].stamp==null)return race.manual?'Indítsd a rajtot a Control Unit Start gombjával.':'Rajt!';
   return Math.min(race.laps,cars[o[0]].laps+1)+'. kör / '+race.laps;
 }
 const called=i=>who[i]||['Egyes','Kettes','Hármas','Négyes','Ötös','Hatos'][i]+' autó';
 const shown=i=>i<+$('count').value;
-const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false,mark:null,began:false,lost:0,beat:0});
+const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false,mark:null,began:false,lost:0,beat:0,skip:false,skipped:false});
 
 function build(){
   $('cars').textContent='';
@@ -475,12 +584,13 @@ function render(){
   $('race').textContent=raceText();
   $('lights').classList.toggle('go',phase===7);
   [...$('lights').children].forEach((x,k)=>x.classList.toggle('on',phase===1||(phase>=2&&phase<=6&&k<phase-1)));
-  const on=!!race&&!race.over;$('go').textContent=on?'Verseny leállítása':'Verseny indítása';$('go').classList.toggle('on',on);
+  const on=!!race&&!race.over;$('go').textContent=on?'Befejezés':$('laps').value[0]==='Q'?'Időmérő indítása':'Verseny indítása';
+  $('laps').hidden=on;$('red').hidden=!on||!!race.lights;const held=on&&race.red==='held';$('red').textContent=held?'Folytatás':'Állj!';$('red').classList.toggle('resume',held);$('red').disabled=on&&race.red==='stop';document.body.classList.toggle('stopped',on&&!!race.red);$('go').classList.toggle('on',on);
   document.body.classList.toggle('linked',!!device&&!!timer);
   cars.forEach((c,i)=>{
-    const d=els[i],q=s=>d.querySelector(s),f=c.fuel,p=f==null?null:Math.min(1,f/FULL),low=p!=null&&p<=LOW,at=pos.indexOf(i),ranked=!!race&&c.stamp!=null&&shown(i);
+    const d=els[i],q=s=>d.querySelector(s),f=c.fuel,p=f==null?null:Math.min(1,f/FULL),low=p!=null&&p<=LOW,at=pos.indexOf(i),ranked=!!race&&shown(i)&&(race.kind==='Q'?c.best!=null:c.stamp!=null);
     d.hidden=!shown(i);
-    d.style.order=race&&at>=0?at:i;
+    d.style.order=race&&at>=0?at:i;d.classList.toggle('top1',(race&&at>=0?at:i)===0);
     d.classList.toggle('pit',c.pit);d.classList.toggle('low',low&&!c.pit);d.classList.toggle('first',ranked&&at===0);
     q('.pos').textContent=ranked?at+1:i+1;q('.pos').classList.toggle('idle',!ranked);
     q('.id b').textContent=who[i]||'Ki vezeti?';q('.id span').textContent=model[i]?carName(model[i]).split(',')[0]:'';
@@ -515,17 +625,19 @@ function status(fuel,pit,ph=0){
       c.warned=true;
     }
   });
-  render();
+  watch();render();
 }
 function lap(i,stamp){
   const c=cars[i];if(!c||c.done)return;   // aki célba ért, annak már nem számoljuk a köreit
   const before=order(),counted=c.stamp!=null&&stamp>c.stamp;
   if(counted){
-    c.last=stamp-c.stamp;c.laps++;
-    if(c.best==null||c.last<c.best)c.best=c.last;
+    c.laps++;c.skipped=c.skip;
+    if(c.skip){c.skip=false;c.mark=null}            // piros zászlós kör: számít, de az ideje nem
+    else{c.last=stamp-c.stamp;if(c.best==null||c.last<c.best)c.best=c.last}
     if(c.laps>=2&&c.used)c.per=c.used/c.laps;
   }
   c.stamp=stamp;
+  if(race&&!race.lights&&!race.red&&!race.run&&!race.over)race.run=Date.now();     // kézi rajt
   if(!demo&&shown(i)&&!c.pit){
     const l=rec(i);
     if(!c.began&&c.fuel!=null){l.fills++;l.fill+=c.fuel;c.began=true}
@@ -533,7 +645,8 @@ function lap(i,stamp){
     c.mark=c.used;store('log2',JSON.stringify(log));showStats();
   }
   if(counted&&shown(i)){
-    if(race){raceLap(i,before);if(!c.done)beatGhost(i)}
+    if(!c.skipped)record(i);
+    if(race){raceLap(i,before);if(!c.done&&race.kind!=='Q')beatGhost(i)}
     if(c.warned&&!c.pit&&!c.done&&c.fuel>0)speak(called(i)+', menj tankolni!');
   }
   render();
@@ -543,8 +656,8 @@ function lap(i,stamp){
 let ghost={laps:0,stamp:null,last:null,best:null};
 function ghostLap(t){
   if(ghost.stamp!=null&&t>ghost.stamp){
-    ghost.last=t-ghost.stamp;ghost.laps++;if(ghost.best==null||ghost.last<ghost.best)ghost.best=ghost.last;
-    if(race&&!race.over&&!race.lights)cars.forEach((c,i)=>{     // a szellem körözött le valakit?
+    ghost.laps++;if(ghost.skip)ghost.skip=false;else{ghost.last=t-ghost.stamp;if(ghost.best==null||ghost.last<ghost.best)ghost.best=ghost.last}
+    if(race&&race.kind!=='Q'&&!race.over&&!race.lights)cars.forEach((c,i)=>{     // a szellem körözött le valakit?
       if(!shown(i)||c.stamp==null||c.done)return;
       const lead=ghost.laps-c.laps-(c.last?Math.min(.99,(t-c.stamp)/c.last):.5),n=Math.floor(lead);
       if(n>0&&n>(c.lost||0)){c.lost=n;comment(called(i)+', a szellem lekörözött!')}
@@ -622,6 +735,7 @@ $('demo').onclick=()=>{
   shut($('menu'));stop();demo=true;race=null;build();say('Demó, kitalált adatokkal');
   let t=0;const fuel=[14,14,14,14,14,14];
   timer=setInterval(()=>{
+    if(race&&race.red){render();return}
     t++;const pit=fuel.map(()=>false);
     if(t%11===0)ghostLap(t*900);
     [0,1,2].forEach(i=>{
@@ -638,8 +752,13 @@ $('menub').onclick=()=>open($('menu'));
 $('ana').onclick=()=>{shut($('menu'));open($('stats'));showStats()};
 $('clear').onclick=()=>{log={};store('log2','{}');cars.forEach(c=>{c.mark=null;c.began=false});showStats()};
 $('reset').onclick=()=>{shut($('menu'));race=null;clearRun();render()};
-$('go').onclick=()=>{if(race&&!race.over){if(phase===1&&device)queue.push(button(1));race=null;render()}else startRace()};
-$('laps').onchange=()=>store('laps',$('laps').value);if(load('laps'))$('laps').value=load('laps');
+$('go').onclick=()=>{if(race&&!race.over){if(phase===1&&device)queue.push(button(1));if(race.flag||(race.kind==='Q'&&!race.lights))finish();else race=null;render()}else startRace()};
+$('red').onclick=()=>race&&race.red==='held'?resume():redFlag();
+$('resb').onclick=()=>{shut($('menu'));showResults();open($('results'))};
+const sure=(id,f)=>{const b=$(id),t=b.textContent;b.onclick=()=>{if(b.dataset.sure){delete b.dataset.sure;b.textContent=t;f()}else{b.dataset.sure=1;b.textContent='Biztosan törlöd?';setTimeout(()=>{delete b.dataset.sure;b.textContent=t},4000)}}};
+sure('clrec',()=>{records={};store('records','{}');showResults()});
+sure('clhist',()=>{results=[];store('results','[]');showResults()});
+$('laps').onchange=()=>{store('mode',$('laps').value);render()};if(load('mode'))$('laps').value=load('mode');if($('laps').selectedIndex<0)$('laps').value='L10';
 const talkLabel=()=>$('talk').textContent=talk?'Kommentátor kikapcsolása':'Kommentátor bekapcsolása';talkLabel();
 $('talk').onclick=()=>{talk=!talk;store('talk',talk?'1':'0');talkLabel();if(talk)speak('Kommentátor bekapcsolva.',true)};
 build();
