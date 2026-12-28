@@ -21,7 +21,13 @@ select{background:#2a2f38;color:#eee;border:1px solid #444b57;border-radius:8px;
 .car.pit{border-color:#3aa0ff}
 .car.low{border-color:#ff4d4d}
 .top{display:flex;justify-content:space-between;gap:8px;align-items:center}
-.car input{background:none;border:0;color:#fff;font:600 18px system-ui;width:60%}
+.num{background:#3a414d;border-radius:8px;padding:9px 13px;font-weight:700}
+.car input{flex:1;min-width:0;background:#0f1115;border:1px solid #444b57;border-radius:8px;color:#fff;font:600 18px system-ui;padding:9px 11px}
+.lvl{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.full{font-size:14px;padding:8px 12px}
+.push{height:10px;border-radius:5px;background:#2a2f38;margin-top:10px;overflow:hidden}
+.push b{display:block;height:100%;width:0;background:#ffb020}
+.hint{color:#99a;font-size:14px;margin:4px 0 0}
 .badge{color:#3aa0ff;font-weight:700}
 .bar{display:grid;grid-template-columns:repeat(15,1fr);gap:3px;margin:12px 0 6px}
 .bar i{height:56px;border-radius:3px;background:#2a2f38}
@@ -48,38 +54,49 @@ const SERVICE='39df7777-b1b4-b90b-57f1-7144ae4e4a6a',OUT='39df8888-b1b4-b90b-57f
 const $=id=>document.getElementById(id);
 const say=t=>$('status').textContent=t;
 let cars,els=[],timer=null,device=null,waiting=null,session=0;
-const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,last:null,best:null,stamp:null});
+let demo=false,maxes=Array(6).fill(15);
+try{const m=JSON.parse(localStorage.getItem('maxes'));if(Array.isArray(m)&&m.length===6&&m.every(v=>v>=1&&v<=15))maxes=m}catch(e){}
+function setMax(i,v){maxes[i]=v;try{localStorage.setItem('maxes',JSON.stringify(maxes))}catch(e){}}
+const full=i=>demo?15:maxes[i];
+const fresh=()=>({fuel:null,pit:false,laps:0,used:0,time:0,stops:0,last:null,best:null,stamp:null});
 
 function build(){
   $('cars').textContent='';
   cars=Array.from({length:6},fresh);
   els=cars.map((_,i)=>{
     const d=document.createElement('div');d.className='car';
-    d.innerHTML=`<div class="top"><input aria-label="Név"><span class="badge"></span></div>
-      <div class="bar">${'<i></i>'.repeat(15)}</div><div class="pct">–</div>
+    d.innerHTML=`<div class="top"><span class="num">${i+1}</span><input aria-label="Név" placeholder="Írd be a nevet" enterkeyhint="done"><span class="badge"></span></div>
+      <div class="bar">${'<i></i>'.repeat(15)}</div><div class="lvl"><div class="pct">–</div><button class="full">Most van tele</button></div>
       <dl><dt>Kör</dt><dd class="laps"></dd><dt>Utolsó / legjobb kör</dt><dd class="time"></dd>
-      <dt>Fogyasztás / kör</dt><dd class="cons"></dd><dt>Boxkiállás</dt><dd class="stops"></dd></dl>`;
+      <dt>Fogyasztás / kör</dt><dd class="cons"></dd><dt>Fogyasztás / perc</dt><dd class="rate"></dd><dt>Boxkiállás</dt><dd class="stops"></dd></dl>
+      <div class="push"><b></b></div><p class="hint">Mennyire nyomja (fogyasztásból becsülve)</p>`;
     const n=d.querySelector('input');let name='';
     try{name=localStorage.getItem('car'+i)||''}catch(e){}
-    n.value=name||(i+1)+'. autó';
-    n.onchange=()=>{try{localStorage.setItem('car'+i,n.value)}catch(e){}};
+    n.value=/^\d\. autó$/.test(name)?'':name;
+    n.onkeydown=e=>{if(e.key==='Enter')n.blur()};
+    d.querySelector('.full').onclick=()=>{const c=cars[i];if(c.fuel>0&&!demo){setMax(i,c.fuel);render()}};
+    n.oninput=()=>{try{localStorage.setItem('car'+i,n.value)}catch(e){}};
     $('cars').append(d);return d;
   });
   render();
 }
 const sec=ms=>ms==null?'–':(ms/1000).toFixed(2)+' s';
 function render(){
+  const rates=cars.map((c,i)=>c.time?c.used/full(i)*100/(c.time/60000):null);
+  const top=Math.max(0,...rates.slice(0,+$('count').value).map(v=>v||0));
   cars.forEach((c,i)=>{
-    const d=els[i],q=s=>d.querySelector(s),f=c.fuel;
+    const d=els[i],q=s=>d.querySelector(s),f=c.fuel,p=f==null?null:Math.min(1,f/full(i)),low=p!=null&&p<=.2;
     d.hidden=i>=+$('count').value;
     d.classList.toggle('pit',c.pit);
-    d.classList.toggle('low',f!=null&&f<=3&&!c.pit);
+    d.classList.toggle('low',low&&!c.pit);
     q('.badge').textContent=c.pit?'BOXBAN':'';
-    d.querySelectorAll('.bar i').forEach((s,k)=>s.className=f!=null&&k<f?(f<=3?'r':'g'):'');
-    q('.pct').textContent=f==null?'–':Math.round(f/15*100)+'%';
+    d.querySelectorAll('.bar i').forEach((s,k)=>s.className=p!=null&&k<Math.round(p*15)?(low?'r':'g'):'');
+    q('.pct').textContent=p==null?'–':Math.round(p*100)+'%';
     q('.laps').textContent=c.laps;
     q('.time').textContent=sec(c.last)+' / '+sec(c.best);
-    q('.cons').textContent=c.laps?(c.used/15*100/c.laps).toFixed(1)+'%':'–';
+    q('.cons').textContent=c.laps?(c.used/full(i)*100/c.laps).toFixed(1)+'%':'–';
+    q('.rate').textContent=rates[i]==null?'–':rates[i].toFixed(0)+'%';
+    q('.push b').style.width=(top&&rates[i]?rates[i]/top*100:0)+'%';
     q('.stops').textContent=c.stops;
   });
 }
@@ -87,6 +104,7 @@ function status(fuel,pit){
   cars.forEach((c,i)=>{
     if(c.stamp!=null&&c.fuel!=null&&fuel[i]<c.fuel)c.used+=c.fuel-fuel[i];
     c.fuel=fuel[i];
+    if(!demo&&c.fuel>maxes[i])setMax(i,c.fuel);
     if(pit[i]&&!c.pit)c.stops++;
     c.pit=pit[i];
   });
@@ -95,7 +113,7 @@ function status(fuel,pit){
 function lap(i,stamp){
   const c=cars[i];if(!c)return;
   if(c.stamp!=null&&stamp>c.stamp){
-    c.last=stamp-c.stamp;c.laps++;
+    c.last=stamp-c.stamp;c.time+=c.last;c.laps++;
     if(c.best==null||c.last<c.best)c.best=c.last;
   }
   c.stamp=stamp;render();
@@ -127,7 +145,7 @@ function stop(){
 }
 async function connect(all){
   if(!navigator.bluetooth){say('Ez a böngésző nem tud Bluetoothozni. iPaden a Bluefy appban nyisd meg ezt a címet.');return}
-  stop();build();const me=session;let count=0;
+  stop();demo=false;build();const me=session;let count=0;
   try{
     say('Keresés…');
     const d=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:[SERVICE]}:{filters:[{name:'Control_Unit'},{services:[SERVICE]}],optionalServices:[SERVICE]});
@@ -154,7 +172,7 @@ $('all').onclick=()=>connect(true);
 $('count').onchange=()=>{try{localStorage.setItem('count',$('count').value)}catch(e){}render()};
 try{const n=localStorage.getItem('count');if(n)$('count').value=n}catch(e){}
 $('demo').onclick=()=>{
-  stop();build();say('Demó mód: kitalált adatok.');
+  stop();demo=true;build();say('Demó mód: kitalált adatok.');
   let t=0;const fuel=[15,15,15,15,15,15];
   timer=setInterval(()=>{
     t++;const pit=fuel.map(()=>false);
