@@ -40,9 +40,9 @@ select{background:#2a2f38;color:#eee;border:1px solid #444b57;border-radius:8px;
 .photo svg{object-fit:contain}
 .photo span{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.65);border-radius:8px;padding:6px 10px;font-size:14px}
 .carrow{margin-bottom:8px;display:flex}
-.sets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
-.speed{color:#99a;font-size:14px;min-width:0}
-.car .speed select{display:block;width:100%;margin-top:4px}
+.sets{display:grid;gap:6px;margin-top:10px}
+.speed{display:grid;grid-template-columns:76px 1fr;align-items:center;color:#99a;min-width:0}
+.car .speed select{width:100%}
 #help{margin-bottom:12px;background:#1a1d23;border-radius:12px;padding:14px 16px;line-height:1.5}
 #help h2{font-size:18px;margin:16px 0 6px}
 #help h2:first-child{margin-top:0}
@@ -69,7 +69,7 @@ dt{color:#99a}dd{margin:0;text-align:right}
 </head>
 <body>
 <header>
-<h1>Carrera pit kijelző <small>11. verzió</small></h1>
+<h1>Carrera pit kijelző <small>12. verzió</small></h1>
 <button id="connect">Csatlakozás</button>
 <button id="all">Minden eszköz</button>
 <select id="count" aria-label="Autók száma"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select>
@@ -140,13 +140,18 @@ function assign(i,v){
   [i,j].forEach(k=>{if(k>=0){cars[k].per=null;cars[k].mark=null;cars[k].began=false;pushAll(k)}});
   fillNames();render();
 }
+const HINT={
+  speed:{10:'leggyorsabb',7:'gyors',5:'közepes',3:'lassú',1:'leglassabb'},
+  brake:{10:'legerősebb fék',7:'erős',5:'közepes',3:'gyenge',1:'leggyengébb fék'},
+  fuel:{10:'legnagyobb tank',7:'gyári méret',5:'fele tank',3:'kis tank',1:'legkisebb tank'}
+};
 function fillNames(){
   els.forEach((d,i)=>{
     const w=d.querySelector('.who');
     w.replaceChildren(new Option('Ki vezeti?',''),...names.map(v=>new Option(v,v)),new Option('+ Új név…','+'));
     w.value=who[i];
     d.querySelectorAll('[data-k]').forEach(x=>{
-      x.replaceChildren(new Option(who[i]?'pálya':'–','0'),...[10,9,8,7,6,5,4,3,2,1].map(v=>new Option(v,v)));
+      x.replaceChildren(new Option(who[i]?'pálya – nem állítja':'–','0'),...[10,9,8,7,6,5,4,3,2,1].map(v=>new Option(v+(HINT[x.dataset.k][v]?' – '+HINT[x.dataset.k][v]:''),v)));
       x.disabled=!who[i];x.value=(conf[who[i]]||{})[x.dataset.k]||0;
     });
   });
