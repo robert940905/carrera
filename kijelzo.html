@@ -35,6 +35,11 @@ select{background:#2a2f38;color:#eee;border:1px solid #444b57;border-radius:8px;
 #go.on{background:#7a2626;border-color:#ff4d4d}
 .pos{font-weight:700;font-size:20px;color:#ffc94d;white-space:nowrap}
 .left{font-size:18px;color:#cdd3de}
+.photo{position:relative;display:block;width:100%;height:150px;padding:0;border:0;border-radius:10px;overflow:hidden;background:#262b34;margin-bottom:8px}
+.photo img,.photo svg{display:block;width:100%;height:100%;object-fit:cover}
+.photo svg{object-fit:contain}
+.photo span{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.65);border-radius:8px;padding:6px 10px;font-size:14px}
+.carrow{margin-bottom:8px;display:flex}
 .sets{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
 .speed{color:#99a;font-size:14px;min-width:0}
 .car .speed select{display:block;width:100%;margin-top:4px}
@@ -44,7 +49,7 @@ select{background:#2a2f38;color:#eee;border:1px solid #444b57;border-radius:8px;
 #stats table{border-collapse:collapse;width:100%}
 #stats th,#stats td{text-align:right;padding:7px 8px;border-bottom:1px solid #2a2f38;white-space:nowrap}
 #stats th{color:#99a;font-weight:400}
-#stats th:first-child,#stats td:first-child{text-align:left}
+#stats th:nth-child(-n+2),#stats td:nth-child(-n+2){text-align:left}
 #stats li{margin:6px 0;line-height:1.45}
 #stats small{color:#99a}
 .car .speed select{font-size:16px;font-weight:400;padding:8px}
@@ -59,7 +64,7 @@ dt{color:#99a}dd{margin:0;text-align:right}
 </head>
 <body>
 <header>
-<h1>Carrera pit kijelző <small>8. verzió</small></h1>
+<h1>Carrera pit kijelző <small>9. verzió</small></h1>
 <button id="connect">Csatlakozás</button>
 <button id="all">Minden eszköz</button>
 <select id="count" aria-label="Autók száma"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select>
@@ -77,6 +82,7 @@ dt{color:#99a}dd{margin:0;text-align:right}
 <div id="race"></div>
 </div>
 <div id="cars"></div>
+<input type="file" id="file" accept="image/*" hidden>
 <section id="stats" hidden><h2>Fogyasztás elemzése</h2><div class="wrap"><table></table></div><ul></ul><small>A százalék a legnagyobb tankhoz (100%) képest értendő. A boxkiállásos körök nincsenek benne.</small></section>
 <details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div></details>
 <script>
@@ -110,6 +116,39 @@ function fillNames(){
       x.disabled=!who[i];x.value=(conf[who[i]]||{})[x.dataset.k]||0;
     });
   });
+}
+// Autók: a kártya számához (kódolt cím) rendelt kocsi, saját fotóval. Minden csak ezen az eszközön tárolódik.
+let garage=[{id:'audi33',name:'Audi RS 5 DTM, René Rast, 33',num:'33'},{id:'bmw47',name:'BMW M4 DTM, Joel Eriksson, 47',num:'47'},{id:'sls35',name:'Mercedes SLS AMG GT3, Blackfalcon, 35',num:'35'}];
+try{const g=JSON.parse(load('garage'));if(Array.isArray(g))garage=[...garage,...g.filter(x=>x&&x.id&&!garage.some(y=>y.id===x.id))]}catch(e){}
+let model=[0,1,2,3,4,5].map(i=>load('model'+i)||''),shot=null;
+const carName=id=>{const g=garage.find(x=>x.id===id);return g?g.name:typeof id==='number'?(id+1)+'. autó':'Ismeretlen autó'};
+function assignCar(i,id){
+  const j=id?model.findIndex((x,k)=>x===id&&k!==i):-1;
+  if(j>=0){model[j]=model[i];store('model'+j,model[j])}
+  model[i]=id;store('model'+i,id);
+  [i,j].forEach(k=>{if(k>=0){cars[k].mark=null;cars[k].began=false}});
+  fillCars();
+}
+const drawing=num=>'<svg viewBox="0 0 320 150" aria-hidden="true"><path d="M30 104q-4-26 26-30l48-8q26-26 62-26h28q26 0 48 26l36 8q18 4 16 30z" fill="#566070"/><path d="M118 66q18-16 46-16v18h-50zM172 50h20q20 0 34 18h-54z" fill="#1a1d23"/><path d="M262 60v-16h34" stroke="#566070" stroke-width="7" fill="none"/><circle cx="84" cy="106" r="20" fill="#14161a" stroke="#8a94a6" stroke-width="5"/><circle cx="240" cy="106" r="20" fill="#14161a" stroke="#8a94a6" stroke-width="5"/><circle cx="164" cy="88" r="17" fill="#eee"/><text x="164" y="95" text-anchor="middle" font-size="19" font-weight="700" fill="#111" font-family="system-ui">'+num+'</text></svg>';
+function fillCars(){
+  els.forEach((d,i)=>{
+    const m=d.querySelector('.model'),b=d.querySelector('.photo'),id=model[i],pic=id&&load('pic-'+id);
+    m.replaceChildren(new Option('Melyik autó?',''),...garage.map(x=>new Option(x.name,x.id)),new Option('+ Új autó…','+'));
+    m.value=id;if(m.selectedIndex<0)m.value='';
+    b.setAttribute('aria-label',id?'Fotó: '+carName(id):'Nincs autó kiválasztva');
+    if(pic&&pic.startsWith('data:image/jpeg')){const im=new Image();im.alt=carName(id);im.src=pic;b.replaceChildren(im)}
+    else{b.innerHTML=drawing(id?((garage.find(x=>x.id===id)||{}).num||''):i+1);if(id){const t=document.createElement('span');t.textContent='Fotó hozzáadása';b.append(t)}}
+  });
+}
+async function takePhoto(file,id){
+  const url=URL.createObjectURL(file);
+  try{
+    const im=new Image();await new Promise((ok,no)=>{im.onload=ok;im.onerror=no;im.src=url});
+    const W=640,H=300,k=Math.max(W/im.naturalWidth,H/im.naturalHeight),c=document.createElement('canvas');c.width=W;c.height=H;
+    c.getContext('2d').drawImage(im,(W-im.naturalWidth*k)/2,(H-im.naturalHeight*k)/2,im.naturalWidth*k,im.naturalHeight*k);
+    localStorage.setItem('pic-'+id,c.toDataURL('image/jpeg',.8));fillCars();
+  }catch(e){say('Ezt a képet nem sikerült elmenteni. Próbálj másikat.')}
+  URL.revokeObjectURL(url);
 }
 // Hang: csipogás + magyar beszéd
 let sound=load('sound')!=='0',audio=null,lastSay=null;
@@ -156,7 +195,7 @@ function tick(){   // rövid visszajelzés: a beállítás kiment a pályának
 }
 // Fogyasztáselemzés: autó + vezető páronként gyűjtjük
 let log={};try{log=JSON.parse(load('log'))||{}}catch(e){}
-const rec=i=>log[i+'|'+who[i]]=log[i+'|'+who[i]]||{car:i,who:who[i],laps:0,time:0,used:0,fills:0,fill:0};
+const rec=i=>log[(model[i]||i)+'|'+who[i]]=log[(model[i]||i)+'|'+who[i]]||{car:model[i]||i,who:who[i],laps:0,time:0,used:0,fills:0,fill:0};
 function analyse(){
   const rows=Object.values(log).filter(x=>x.laps>0||x.fills>0).map(x=>({...x,name:x.who||'Névtelen',
     lapTime:x.laps?x.time/x.laps:null,perLap:x.laps?x.used/x.laps/15*100:null,perMin:x.time?x.used/15*100/(x.time/60000):null,full:x.fills?x.fill/x.fills/15*100:null}))
@@ -177,7 +216,7 @@ function analyse(){
       }
       if(T>1.15)t.push('Egy köre '+p(T)+' tovább tart, ezért egy körre több üzemanyag jut.');
     }
-    if(t.length)notes.push(x.name+' ('+(x.car+1)+'. autó): '+t.join(' '));
+    if(t.length)notes.push(x.name+' ('+carName(x.car)+'): '+t.join(' '));
   });
   if(!notes.length)notes.push(new Set(good.map(x=>x.car)).size<2?'Az összehasonlításhoz legalább két autó kell, autónként legalább 5 körrel.':'Nincs nagy különbség az autók között.');
   return {rows,notes};
@@ -187,7 +226,7 @@ function showStats(){
   const {rows,notes}=analyse(),f=(v,d,u)=>v==null?'–':v.toFixed(d).replace('.',',')+u;
   const tr=(tag,l)=>{const e=document.createElement('tr');l.forEach(x=>{const c=document.createElement(tag);c.textContent=x;e.append(c)});return e};
   $('stats').querySelector('table').replaceChildren(tr('th',['Vezető','Autó','Kör','Átlagkör','Fogyasztás / kör','Fogyasztás / perc','Tank induláskor']),
-    ...rows.map(x=>tr('td',[x.name,x.car+1,x.laps,f(x.lapTime&&x.lapTime/1000,1,' s'),f(x.perLap,1,'%'),f(x.perMin,0,'%'),f(x.full,0,'%')])));
+    ...rows.map(x=>tr('td',[x.name,carName(x.car),x.laps,f(x.lapTime&&x.lapTime/1000,1,' s'),f(x.perLap,1,'%'),f(x.perMin,0,'%'),f(x.full,0,'%')])));
   $('stats').querySelector('ul').replaceChildren(...notes.map(x=>{const e=document.createElement('li');e.textContent=x;return e}));
 }
 // Verseny
@@ -238,12 +277,12 @@ function build(){
   cars=Array.from({length:6},fresh);
   els=cars.map((_,i)=>{
     const d=document.createElement('div');d.className='car';
-    d.innerHTML=`<div class="top"><span class="num">${i+1}</span><select class="who" aria-label="Ki vezeti?"></select><input hidden aria-label="Új név" placeholder="Új név" maxlength="20" enterkeyhint="done"><span class="pos"></span><span class="badge"></span></div>
+    d.innerHTML=`<button class="photo"></button><div class="carrow"><select class="model" aria-label="Melyik autó?"></select><input hidden class="newcar" aria-label="Új autó" placeholder="Új autó neve" maxlength="40" enterkeyhint="done"></div><div class="top"><span class="num">${i+1}</span><select class="who" aria-label="Ki vezeti?"></select><input hidden class="newname" aria-label="Új név" placeholder="Új név" maxlength="20" enterkeyhint="done"><span class="pos"></span><span class="badge"></span></div>
       <div class="bar">${'<i></i>'.repeat(15)}</div><div class="lvl"><div><div class="pct">–</div><div class="left"></div></div><button class="full">Most van tele</button></div>
       <dl><dt>Kör</dt><dd class="laps"></dd><dt>Utolsó / legjobb kör</dt><dd class="time"></dd>
       <dt>Fogyasztás / kör</dt><dd class="cons"></dd><dt>Boxkiállás</dt><dd class="stops"></dd></dl>
       <div class="sets"><label class="speed">Sebesség<select data-k="speed"></select></label><label class="speed">Fék<select data-k="brake"></select></label><label class="speed">Tank<select data-k="fuel"></select></label></div>`;
-    const n=d.querySelector('input'),w=d.querySelector('.who');
+    const n=d.querySelector('.newname'),w=d.querySelector('.who');
     w.onchange=()=>{
       if(w.value==='+'){w.hidden=true;n.hidden=false;n.value='';n.focus();return}
       assign(i,w.value);
@@ -253,6 +292,17 @@ function build(){
       const v=n.value.trim();n.hidden=true;w.hidden=false;
       if(v&&v!=='+'){if(!names.includes(v)){names.push(v);store('names',JSON.stringify(names))}assign(i,v)}else fillNames();
     };
+    const m=d.querySelector('.model'),a=d.querySelector('.newcar');
+    m.onchange=()=>{
+      if(m.value==='+'){m.hidden=true;a.hidden=false;a.value='';a.focus();return}
+      assignCar(i,m.value);
+    };
+    a.onkeydown=e=>{if(e.key==='Enter')a.blur()};
+    a.onblur=()=>{
+      const v=a.value.trim();a.hidden=true;m.hidden=false;
+      if(v){let g=garage.find(x=>x.name===v);if(!g){g={id:'c'+Date.now(),name:v};garage.push(g);store('garage',JSON.stringify(garage))}assignCar(i,g.id)}else fillCars();
+    };
+    d.querySelector('.photo').onclick=()=>{if(model[i]){shot=model[i];$('file').value='';$('file').click()}else say('Előbb válaszd ki, melyik autó ez.')};
     d.querySelectorAll('[data-k]').forEach(x=>x.onchange=()=>{
       const o=conf[who[i]]=conf[who[i]]||{};o[x.dataset.k]=+x.value;store('conf',JSON.stringify(conf));
       fillNames();push(i,x.dataset.k);
@@ -260,7 +310,7 @@ function build(){
     d.querySelector('.full').onclick=()=>{const c=cars[i];if(c.fuel>0&&!demo){setMax(i,c.fuel);render()}};
     $('cars').append(d);return d;
   });
-  fillNames();render();
+  fillNames();fillCars();render();
 }
 const sec=ms=>ms==null?'–':(ms/1000).toFixed(2)+' s';
 function render(){
@@ -394,6 +444,7 @@ $('demo').onclick=()=>{
     status(fuel,pit);
   },600);
 };
+$('file').onchange=()=>{const f=$('file').files[0];if(f&&shot)takePhoto(f,shot)};
 $('ana').onclick=()=>{const h=$('stats').hidden=!$('stats').hidden;$('clear').hidden=h;$('ana').textContent=h?'Elemzés':'Elemzés bezárása';showStats()};
 $('clear').onclick=()=>{log={};store('log','{}');cars.forEach(c=>{c.mark=null;c.began=false});showStats()};
 $('reset').onclick=()=>{race=null;clearRun();render()};
