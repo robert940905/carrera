@@ -69,7 +69,7 @@ dt{color:#99a}dd{margin:0;text-align:right}
 </head>
 <body>
 <header>
-<h1>Carrera pit kijelző <small>12. verzió</small></h1>
+<h1>Carrera pit kijelző <small>13. verzió</small></h1>
 <button id="connect">Csatlakozás</button>
 <button id="all">Minden eszköz</button>
 <select id="count" aria-label="Autók száma"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select>
@@ -214,6 +214,7 @@ function command(word,address,value){
   const a=word|address<<5,b=[74,48+(a&15),48+(a>>4),48+value,48+2];
   b.push(48+(b.slice(1).reduce((x,y)=>x+y,0)&15));return b;
 }
+let target=[];try{target=JSON.parse(load('target'))||[]}catch(e){}
 const WORD={speed:0,brake:1,fuel:2};
 function push(i,k){
   if(!device||demo||!shown(i))return;
@@ -224,7 +225,10 @@ function push(i,k){
   }
   if(!v)return;
   const raw=Math.round(1+(v-1)*14/9),m=command(WORD[k],i,raw);
-  if(k==='fuel')setMax(i,raw);
+  if(k==='fuel'&&raw!==target[i]){   // az új méret csak a következő tankolás után lesz a 100%, addig a mostani szint is számít
+    target[i]=raw;store('target',JSON.stringify(target));
+    setMax(i,Math.max(raw,cars[i].fuel||0));
+  }
   queue.push(m,m);
 }
 const pushAll=i=>Object.keys(WORD).forEach(k=>push(i,k));
@@ -374,13 +378,15 @@ function render(){
 }
 function status(fuel,pit){
   cars.forEach((c,i)=>{
-    const dropped=c.fuel!=null&&fuel[i]<c.fuel,rose=c.fuel!=null&&fuel[i]>c.fuel;
+    const dropped=c.fuel!=null&&fuel[i]<c.fuel;
+    if(pit[i]&&c.fuel!=null&&fuel[i]>c.fuel)c.filled=true;
     if(c.stamp!=null&&c.fuel!=null&&fuel[i]<c.fuel)c.used+=c.fuel-fuel[i];
     c.fuel=fuel[i];
-    if(!demo&&rose&&c.fuel>maxes[i])setMax(i,c.fuel);
+    if(!demo&&c.fuel>maxes[i])setMax(i,c.fuel);
     if(pit[i]&&!c.pit)c.stops++;
     if(pit[i])c.mark=null;                 // boxos kör nem számít az elemzésbe
     if(!demo&&!pit[i]&&c.pit&&shown(i)){const l=rec(i);l.fills++;l.fill+=c.fuel;c.began=true}
+    if(!demo&&!pit[i]&&c.filled){c.filled=false;if(target[i]&&c.fuel<=target[i])setMax(i,target[i])}
     c.pit=pit[i];
     const p=c.fuel/full(i);
     if(p>LOW)c.warned=false;
@@ -440,7 +446,7 @@ function stop(){
 }
 async function connect(all){
   if(!navigator.bluetooth){say('Ez a böngésző nem tud Bluetoothozni. iPaden a Bluefy appban nyisd meg ezt a címet.');return}
-  stop();if(demo){demo=false;race=null;build()}queue=[];const me=session;let count=0;
+  stop();if(demo){demo=false;race=null;build()}queue=[];const me=session;let count=0,heard=Date.now();
   try{
     say('Keresés…');
     const d=await navigator.bluetooth.requestDevice(all?{acceptAllDevices:true,optionalServices:[SERVICE]}:{filters:[{name:'Control_Unit'},{services:[SERVICE]}],optionalServices:[SERVICE]});
@@ -448,7 +454,7 @@ async function connect(all){
     d.addEventListener('gattserverdisconnected',()=>{if(me===session){stop();say('Megszakadt a kapcsolat. Nyomd meg újra a Csatlakozást.')}});
     const svc=await (await d.gatt.connect()).getPrimaryService(SERVICE);
     const out=await svc.getCharacteristic(OUT),inp=await svc.getCharacteristic(NOTIFY);
-    inp.addEventListener('characteristicvaluechanged',e=>{waiting=null;const v=e.target.value,u=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);count++;$('log').textContent=count+' üzenet, utolsó: '+String.fromCharCode(...u);parse(u)});
+    inp.addEventListener('characteristicvaluechanged',e=>{waiting=null;heard=Date.now();const v=e.target.value,u=new Uint8Array(v.buffer,v.byteOffset,v.byteLength);count++;$('log').textContent=count+' üzenet, utolsó: '+String.fromCharCode(...u);parse(u)});
     await inp.startNotifications();
     say('Kapcsolódva, adatokra várok…');
     // Bluefy: ne sötétüljön el a képernyő
@@ -456,6 +462,7 @@ async function connect(all){
     cars.forEach((c,i)=>pushAll(i));
     let busy=false;
     timer=setInterval(async()=>{
+      if(Date.now()-heard>4000)say('Nem jön adat a pályától. Nyomd meg újra a Csatlakozást.');
       if(busy||(waiting&&Date.now()-waiting<1000))return;
       busy=true;waiting=Date.now();
       const m=queue.shift();
