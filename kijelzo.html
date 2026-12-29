@@ -92,6 +92,8 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 .fix button{font-size:26px;line-height:1;padding:0}
 .fix b{font-size:28px;text-align:center}
 .note{color:var(--soft);margin:14px 0 0}
+.end{display:grid;gap:12px}
+.end button{min-height:64px;font-size:22px}
 .menu{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .menu label{grid-column:1/-1;margin:0}
 .sheet dl.x{display:grid;grid-template-columns:minmax(110px,max-content) 1fr;gap:6px 18px;margin:0}
@@ -150,8 +152,10 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <label>Szellem boxkiállása<select id="paceN"><option value="0">nincs, sima szellemautó</option><option value="3">3 körönként (biztonsági autó)</option><option value="5">5 körönként (biztonsági autó)</option><option value="8">8 körönként (biztonsági autó)</option><option value="10">10 körönként (biztonsági autó)</option><option value="15">15 körönként (biztonsági autó)</option></select></label>
 </div>
 <details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div><div id="passes"></div></details>
-<p class="note">21. verzió</p>
+<p class="note">22. verzió</p>
 </div></dialog>
+<dialog id="ending" aria-label="Verseny leállítása"><div class="sheet"><div class="dh"><h2>Mi legyen a versennyel?</h2></div>
+<div class="end"><button id="endsave" class="main">Vége, hirdess győztest</button><button id="enddrop">Vége, eredmény nélkül</button><button id="endgo">Mégis folytatjuk</button></div></div></dialog>
 <dialog id="results" aria-label="Eredmények és rekordok"><div class="sheet"><div class="dh"><h2>Eredmények és rekordok</h2><button data-close>Bezárás</button></div>
 <h2>Legjobb körök</h2><div id="recs"></div><h2>Lefutott versenyek</h2><div id="hist"></div>
 <p class="menu"><button id="clrec">Rekordok törlése</button><button id="clhist">Eredmények törlése</button></p></div></dialog>
@@ -204,7 +208,7 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <dt>Rajtrács</dt><dd>Álljatok az érzékelő elé, hogy rajtnál mindenki áthaladjon rajta. Ha valakit az érzékelő ilyenkor nem lát, az app pótolja a kört. Ha mégis eltérne, verseny közben a Beállításnál a Kör javítása gombokkal igazítható.</dd>
 <dt>Lemaradás</dt><dd>+1,2: ennyi másodperccel van az első mögött.</dd>
 <dt>Állj!</dt><dd>Versenyen és azon kívül is működik: minden autó megáll, a szellem is. Tegyétek vissza, ami kiesett, majd nyomd meg a Folytatást. A körök, a sorrend és az üzemanyag megmarad. Versenyen lámpákkal indultok újra, azon kívül azonnal.</dd>
-<dt>Befejezés</dt><dd>Lezárja a versenyt az aktuális sorrenddel, és bemondja a győztest.</dd>
+<dt>Leállítás</dt><dd>Minden autó megáll, és te döntöd el: győztest hirdet az aktuális sorrenddel, eredmény nélkül véget ér, vagy mégis folytatjátok.</dd>
 <dt>Időre</dt><dd>Aki a legtöbb kört teszi meg, az nyer. Ha lejár az idő, mindenki befejezi a megkezdett körét.</dd>
 <dt>Időmérő</dt><dd>Csak a legjobb kör számít. A végén kiírja a rajtsorrendet.</dd>
 <dt>Rekordok</dt><dd>Autónként és vezetőnként külön. Ha átépítitek a pályát, töröld őket: Menü, Eredmények és rekordok.</dd>
@@ -646,7 +650,7 @@ function render(){
   $('race').textContent=raceText();
   $('lights').classList.toggle('go',phase===7);
   [...$('lights').children].forEach((x,k)=>x.classList.toggle('on',phase===1||(phase>=2&&phase<=6&&k<phase-1)));
-  const on=!!race&&!race.over;$('go').textContent=on?'Befejezés':$('laps').value[0]==='Q'?'Időmérő indítása':'Verseny indítása';
+  const on=!!race&&!race.over;$('go').textContent=on?(race.lights&&!race.resume?'Mégse':'Leállítás'):$('laps').value[0]==='Q'?'Időmérő indítása':'Verseny indítása';
   $('laps').hidden=on;const red=on?race.red:free&&free.st,held=red==='held';
   $('red').hidden=on?!!race.lights:!timer;$('red').textContent=held?'Folytatás':'Állj!';$('red').classList.toggle('resume',held);$('red').disabled=red==='stop'||red==='go';
   $('go').disabled=!!free;$('go').classList.toggle('on',on);document.body.classList.toggle('stopped',!!red);
@@ -856,7 +860,22 @@ $('menub').onclick=()=>open($('menu'));
 $('ana').onclick=()=>{shut($('menu'));open($('stats'));showStats()};
 $('clear').onclick=()=>{log={};store('log2','{}');cars.forEach(c=>{c.mark=null;c.began=false});showStats()};
 $('reset').onclick=()=>{shut($('menu'));race=null;clearRun();render()};
-$('go').onclick=()=>{if(race&&!race.over){if(phase===1&&device)queue.push(button(1));if(!race.lights&&order().some(i=>cars[i].laps))finish();else race=null;render()}else startRace()};
+$('go').onclick=()=>{
+  if(!race||race.over){startRace();return}
+  if(race.lights&&!race.resume){if(phase===1&&device)queue.push(button(1));race=null;render();return}      // rajt előtt: nincs mit menteni
+  if(!race.lights&&!race.red)redFlag();
+  $('endsave').hidden=!order().some(i=>cars[i].laps);
+  open($('ending'));
+};
+function endRace(save){
+  shut($('ending'));if(!race||race.over)return;
+  if(save)finish();else race=null;
+  if(!demo&&phase===1){free={st:'go',pressed:Date.now(),at:Date.now(),own:false};queue.unshift(button(1))}     // a pályát elengedjük a következő versenyhez
+  render();
+}
+$('endsave').onclick=()=>endRace(true);
+$('enddrop').onclick=()=>endRace(false);
+$('endgo').onclick=()=>{shut($('ending'));resume()};
 $('paceN').value=paceN;$('paceN').onchange=()=>{paceN=+$('paceN').value;store('paceN',paceN);if(!paceN&&pace.out){pace.out=false;queue.push(button(1))}Object.assign(pace,{active:false,race:false,st:'box'});ghost={laps:0,stamp:null,last:null,best:null};render()};
 $('red').onclick=()=>{if(race&&!race.over)race.red==='held'?resume():redFlag();else free?freeResume():freeStop()};
 $('resb').onclick=()=>{shut($('menu'));showResults();open($('results'))};
