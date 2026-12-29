@@ -87,6 +87,9 @@ dialog::backdrop{background:rgba(28,33,38,.6)}
 .photo img{display:block;width:100%;height:100%;object-fit:cover}
 .photo svg{display:block;width:100%;height:100%}
 .photo span{position:absolute;right:10px;bottom:10px;background:var(--flag);color:var(--ink);border-radius:4px;padding:6px 12px}
+.fix{display:grid;grid-template-columns:110px 64px 56px 64px;align-items:center;gap:12px;margin-top:10px}
+.fix button{font-size:26px;line-height:1;padding:0}
+.fix b{font-size:28px;text-align:center}
 .note{color:var(--soft);margin:14px 0 0}
 .menu{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .menu label{grid-column:1/-1;margin:0}
@@ -144,8 +147,8 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <button id="demo">Demó</button>
 <label>Autók száma<select id="count"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select></label>
 </div>
-<details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div></details>
-<p class="note">18. verzió</p>
+<details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div><div id="passes"></div></details>
+<p class="note">19. verzió</p>
 </div></dialog>
 <dialog id="results" aria-label="Eredmények és rekordok"><div class="sheet"><div class="dh"><h2>Eredmények és rekordok</h2><button data-close>Bezárás</button></div>
 <h2>Legjobb körök</h2><div id="recs"></div><h2>Lefutott versenyek</h2><div id="hist"></div>
@@ -193,6 +196,7 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <dl class="x">
 <dt>Rajt</dt><dd>A Verseny indítása gomb a pálya rajtlámpáját is elindítja, és mindenki tele tankkal indul.</dd>
 <dt>Kiugrás</dt><dd>Aki a piros lámpák alatt gázt ad, kiugrott. A rajt magától újraindul.</dd>
+<dt>Rajtrács</dt><dd>Álljatok az érzékelő elé, hogy rajtnál mindenki áthaladjon rajta. Ha valakit az érzékelő ilyenkor nem lát, az app pótolja a kört. Ha mégis eltérne, verseny közben a Beállításnál a Kör javítása gombokkal igazítható.</dd>
 <dt>Lemaradás</dt><dd>+1,2: ennyi másodperccel van az első mögött.</dd>
 <dt>Állj!</dt><dd>Versenyen és azon kívül is működik: minden autó megáll, a szellem is. Tegyétek vissza, ami kiesett, majd nyomd meg a Folytatást. A körök, a sorrend és az üzemanyag megmarad. Versenyen lámpákkal indultok újra, azon kívül azonnal.</dd>
 <dt>Befejezés</dt><dd>Lezárja a versenyt az aktuális sorrenddel, és bemondja a győztest.</dd>
@@ -509,6 +513,7 @@ function raceLap(i,before){
     }
     watch();return;
   }
+  if(at===0&&c.laps===race.laps-1&&!race.last){race.last=true;comment('Utolsó kör! '+called(i)+' vezet.',true);return}
   if(c.skipped)return;
   if(race.kind==='Q'){
     if(c.last===c.best&&at===0)comment(called(i)+' az élen, '+sp(c.last)+'!');
@@ -517,7 +522,6 @@ function raceLap(i,before){
   }
   const record=race.best!=null&&c.last<race.best;
   if(race.best==null||record)race.best=c.last;
-  if(at===0&&c.laps===race.laps-1&&!race.last){race.last=true;comment('Utolsó kör! '+called(i)+' vezet.',true);return}
   const passed=now.slice(at+1).some(k=>cars[k].laps>0&&before.indexOf(k)<before.indexOf(i));
   if(passed&&c.laps>1)comment('Előzés! '+called(i)+' már a '+place(at)+' helyen!');
   else if(record)comment('Leggyorsabb kör! '+called(i)+', '+sp(c.last)+'.');
@@ -573,7 +577,7 @@ function raceText(){
 }
 const called=i=>who[i]||['Egyes','Kettes','Hármas','Négyes','Ötös','Hatos'][i]+' autó';
 const shown=i=>i<+$('count').value;
-const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false,mark:null,began:false,lost:0,beat:0,skip:false,skipped:false});
+const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false,mark:null,began:false,lost:0,beat:0,skip:false,skipped:false,first:0});
 
 function build(){
   $('cars').textContent='';
@@ -590,8 +594,10 @@ function build(){
       <label>Vezető<span><select class="who"></select><input hidden class="newname" aria-label="Új név" placeholder="Új név" maxlength="20" enterkeyhint="done"></span></label>
       <label>Autó<span><select class="model"></select><input hidden class="newcar" aria-label="Új autó" placeholder="Új autó neve" maxlength="40" enterkeyhint="done"></span></label>
       <label>Sebesség<select data-k="speed"></select></label><label>Fék<select data-k="brake"></select></label><label>Tank<select data-k="fuel"></select></label>
+      <div class="fix" hidden><span>Kör javítása</span><button data-fix="-1" aria-label="Egy körrel kevesebb">−</button><b></b><button data-fix="1" aria-label="Egy körrel több">+</button></div>
       <p class="note">A sebesség, a fék és a tank a vezető nevéhez tartozik. Fogyasztás körönként: <span class="cons">–</span></p></div></dialog>`;
     d.querySelector('.id').onclick=()=>open(d.querySelector('dialog'));
+    d.querySelectorAll('[data-fix]').forEach(b=>b.onclick=()=>{const c=cars[i];if(race&&!race.over&&!c.done){c.laps=Math.max(0,c.laps+ +b.dataset.fix);render()}});
     const n=d.querySelector('.newname'),w=d.querySelector('.who');
     w.onchange=()=>{
       if(w.value==='+'){w.hidden=true;n.hidden=false;n.value='';n.focus();return}
@@ -646,9 +652,10 @@ function render(){
     q('.pct').textContent=p==null?'–':Math.round(p*100)+'%';
     q('.left').textContent=f!=null&&c.per?'még '+Math.floor(f/c.per)+' kör':'';
     q('.laps').textContent=c.laps;q('.lastt').textContent=sec(c.last);q('.bestt').textContent=sec(c.best);
+    q('.fix').hidden=!race||race.over||c.done||race.kind==='Q';q('.fix b').textContent=c.laps;
     const behind=ranked&&at>0;
     q('.gapt').textContent=behind?'Lemaradás':'Boxkiállás';q('.gap').textContent=behind?gap(pos[0],i)||'–':c.stops;
-    q('.cons').textContent=c.laps?(c.used/FULL*100/c.laps).toFixed(1).replace('.',',')+'%':'–';
+    q('.cons').textContent=c.laps-c.first>0?(c.used/FULL*100/(c.laps-c.first)).toFixed(1).replace('.',',')+'%':'–';
   });
   $('ghost').hidden=ghost.stamp==null;
   $('ghost').querySelector('.gl').textContent=ghost.laps+' kör';
@@ -674,14 +681,27 @@ function status(fuel,pit,ph=0){
   });
   watch();render();
 }
+// Az érzékelő a rajtrácson belül van: aki mögötte áll, rajt után azonnal áthalad (0. kör),
+// aki már előtte áll, annak az első áthaladása egy teljes kör. Az eltelt időből látszik, melyik történt.
+let passes=[];
+function note(i,stamp,opening){   // áthaladás-napló a hibakereséshez
+  passes.unshift(called(i)+': '+cars[i].laps+'. kör'+(race&&race.run?', rajt után '+(elapsed()/1000).toFixed(1).replace('.',',')+' mp':race&&race.lights?', rajt előtt':'')+(opening?' (az első áthaladás hiányzott, pótolva)':''));
+  passes=passes.slice(0,20);$('passes').replaceChildren(...passes.map(x=>{const e=document.createElement('div');e.textContent=x;return e}));
+}
+function fullFirst(){
+  if(!race||race.over||race.lights||!race.run)return false;
+  const known=[...Object.values(records).map(x=>x.best),...cars.map(c=>c.best),ghost.best].filter(x=>x>1500);
+  return elapsed()>(known.length?Math.max(2500,.6*Math.min(...known)):4000);
+}
 function lap(i,stamp){
   const c=cars[i];if(!c||c.done)return;   // aki célba ért, annak már nem számoljuk a köreit
-  const before=order(),counted=c.stamp!=null&&stamp>c.stamp;
+  const before=order(),opening=c.stamp==null&&fullFirst(),counted=opening||(c.stamp!=null&&stamp>c.stamp);
   if(counted){
-    c.laps++;c.skipped=c.skip;
-    if(c.skip){c.skip=false;c.mark=null}            // piros zászlós kör: számít, de az ideje nem
+    c.laps++;c.skipped=c.skip||opening;
+    if(opening){c.first=1;c.skip=false}             // teljes kör, de az ideje nem mérhető
+    else if(c.skip){c.skip=false;c.mark=null}            // piros zászlós kör: számít, de az ideje nem
     else{c.last=stamp-c.stamp;if(c.best==null||c.last<c.best)c.best=c.last}
-    if(c.laps>=2&&c.used)c.per=c.used/c.laps;
+    if(c.laps-c.first>=2&&c.used)c.per=c.used/(c.laps-c.first);
   }
   c.stamp=stamp;
   if(race&&!race.lights&&!race.red&&!race.run&&!race.over)race.run=Date.now();     // kézi rajt
@@ -691,6 +711,7 @@ function lap(i,stamp){
     if(counted&&c.mark!=null){l.laps++;l.time+=c.last;l.burn+=(c.used-c.mark)/FULL*tank(i)*UNIT;l.tank=tank(i)}
     c.mark=c.used;store('log2',JSON.stringify(log));showStats();
   }
+  note(i,stamp,opening);
   if(counted&&shown(i)){
     if(!c.skipped)record(i);
     if(race){raceLap(i,before);if(!c.done&&race.kind!=='Q')beatGhost(i)}
@@ -702,6 +723,7 @@ function lap(i,stamp){
 // Szellemautó: a pálya 7-es autóként jelenti
 let ghost={laps:0,stamp:null,last:null,best:null};
 function ghostLap(t){
+  if(ghost.stamp==null&&fullFirst())ghost.laps=1;
   if(ghost.stamp!=null&&t>ghost.stamp){
     ghost.laps++;if(ghost.skip)ghost.skip=false;else{ghost.last=t-ghost.stamp;if(ghost.best==null||ghost.last<ghost.best)ghost.best=ghost.last}
     if(race&&race.kind!=='Q'&&!race.over&&!race.lights)cars.forEach((c,i)=>{     // a szellem körözött le valakit?
