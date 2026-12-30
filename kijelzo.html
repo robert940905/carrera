@@ -152,7 +152,7 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <label>Szellem boxkiállása<select id="paceN"><option value="0">nincs, sima szellemautó</option><option value="3">3 körönként (biztonsági autó)</option><option value="5">5 körönként (biztonsági autó)</option><option value="8">8 körönként (biztonsági autó)</option><option value="10">10 körönként (biztonsági autó)</option><option value="15">15 körönként (biztonsági autó)</option></select></label>
 </div>
 <details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div><div id="passes"></div></details>
-<p class="note">22. verzió</p>
+<p class="note">23. verzió</p>
 </div></dialog>
 <dialog id="ending" aria-label="Verseny leállítása"><div class="sheet"><div class="dh"><h2>Mi legyen a versennyel?</h2></div>
 <div class="end"><button id="endsave" class="main">Vége, hirdess győztest</button><button id="enddrop">Vége, eredmény nélkül</button><button id="endgo">Mégis folytatjuk</button></div></div></dialog>
@@ -205,7 +205,7 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <dl class="x">
 <dt>Rajt</dt><dd>A Verseny indítása gomb a pálya rajtlámpáját is elindítja, és mindenki tele tankkal indul.</dd>
 <dt>Kiugrás</dt><dd>Aki a piros lámpák alatt gázt ad, kiugrott. A rajt magától újraindul.</dd>
-<dt>Rajtrács</dt><dd>Álljatok az érzékelő elé, hogy rajtnál mindenki áthaladjon rajta. Ha valakit az érzékelő ilyenkor nem lát, az app pótolja a kört. Ha mégis eltérne, verseny közben a Beállításnál a Kör javítása gombokkal igazítható.</dd>
+<dt>Rajtrács</dt><dd>Álljatok az érzékelő elé, hogy rajtnál mindenki áthaladjon rajta. Az első áthaladás a rajt, onnan számolja a köröket. Ha mégis eltérne, verseny közben a Beállításnál a Kör javítása gombokkal igazítható.</dd>
 <dt>Lemaradás</dt><dd>+1,2: ennyi másodperccel van az első mögött.</dd>
 <dt>Állj!</dt><dd>Versenyen és azon kívül is működik: minden autó megáll, a szellem is. Tegyétek vissza, ami kiesett, majd nyomd meg a Folytatást. A körök, a sorrend és az üzemanyag megmarad. Versenyen lámpákkal indultok újra, azon kívül azonnal.</dd>
 <dt>Leállítás</dt><dd>Minden autó megáll, és te döntöd el: győztest hirdet az aktuális sorrenddel, eredmény nélkül véget ér, vagy mégis folytatjátok.</dd>
@@ -427,7 +427,7 @@ function freeResume(){
 function freeGo(){
   const d=Math.max(0,Date.now()-free.at-300),own=free.own;free=null;
   cars.forEach(c=>{if(c.stamp!=null)c.stamp+=d});if(ghost.stamp!=null)ghost.stamp+=d;pace.since+=d;
-  if(own)speak('Mehettek!',true);render();
+  if(own)speak('Mehettek!',true);if(!demo)flushEarly();render();
 }
 function driveFree(){
   if(demo||(race&&!race.over))return;
@@ -456,9 +456,11 @@ function go(){      // zöld: az órák továbbmennek, a várakozást kivesszük
     if(race.flagAt)race.flagAt+=d+500;
     race.resume=false;comment('Zöld! Megy tovább a verseny!',true);
   }else{
+    const early=cars.map(c=>c.early);clearRun();cars.forEach((c,i)=>c.early=early[i]);      // a rajt előtti áthaladások törlődnek
     comment('Rajt!',true);
     if(paceN&&race.kind!=='Q')Object.assign(pace,{active:true,race:true,st:'out',laps:0,since:Date.now(),heard:false});
   }
+  if(!demo)flushEarly();
 }
 // A rajtlámpa a Control Uniton: Start = mindenki áll, 5 piros; még egy Start = visszaszámlálás
 function pressStart(){const again=phase===0&&race.pressed>0;race.pressed=Date.now();queue.push(...startKeys(again))}
@@ -591,7 +593,7 @@ function raceText(){
 }
 const called=i=>who[i]||['Egyes','Kettes','Hármas','Négyes','Ötös','Hatos'][i]+' autó';
 const shown=i=>i<+$('count').value;
-const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false,mark:null,began:false,lost:0,beat:0,skip:false,skipped:false,first:0});
+const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false,mark:null,began:false,lost:0,beat:0,skip:false,skipped:false,early:null});
 
 function build(){
   $('cars').textContent='';
@@ -670,7 +672,7 @@ function render(){
     q('.fix').hidden=!race||race.over||c.done||race.kind==='Q';q('.fix b').textContent=c.laps;
     const behind=ranked&&at>0;
     q('.gapt').textContent=behind?'Lemaradás':'Boxkiállás';q('.gap').textContent=behind?gap(pos[0],i)||'–':c.stops;
-    q('.cons').textContent=c.laps-c.first>0?(c.used/FULL*100/(c.laps-c.first)).toFixed(1).replace('.',',')+'%':'–';
+    q('.cons').textContent=c.laps>0?(c.used/FULL*100/c.laps).toFixed(1).replace('.',',')+'%':'–';
   });
   $('ghost').hidden=ghost.stamp==null&&!(paceN&&timer&&!demo);
   $('ghost').querySelector('.gs').textContent=!paceN?'':pace.st==='out'?'a pályán':pace.st==='in'?'boxkiállás':'a boxban';
@@ -698,27 +700,28 @@ function status(fuel,pit,ph=0){
   });
   watch();render();
 }
-// Az érzékelő a rajtrácson belül van: aki mögötte áll, rajt után azonnal áthalad (0. kör),
-// aki már előtte áll, annak az első áthaladása egy teljes kör. Az eltelt időből látszik, melyik történt.
-let passes=[];
-function note(i,stamp,opening){   // áthaladás-napló a hibakereséshez
-  passes.unshift(called(i)+': '+cars[i].laps+'. kör'+(race&&race.run?', rajt után '+(elapsed()/1000).toFixed(1).replace('.',',')+' mp':race&&race.lights?', rajt előtt':'')+(opening?' (az első áthaladás hiányzott, pótolva)':''));
-  passes=passes.slice(0,20);$('passes').replaceChildren(...passes.map(x=>{const e=document.createElement('div');e.textContent=x;return e}));
+// Mindenki az érzékelő elől rajtol: a zöld utáni első áthaladás mindig a rajt (0. kör).
+// Piros lámpánál az autók állnak, olyankor csak kézzel kerülhetnek az érzékelőre: ezt nem számoljuk.
+const lightsOn=()=>phase>=1&&phase<=6;
+const MINLAP=2000;      // ennél hamarabb nem lehet új kör: ugyanaz az áthaladás kétszer jelezve
+function flushEarly(){    // aki a zölddel egy pillanatban haladt át, annak a jelzése még a pirosnál érkezik meg
+  cars.forEach((c,i)=>{const e=c.early;c.early=null;if(e&&Date.now()-e.at<1000)lap(i,e.stamp)});
 }
-function fullFirst(){
-  if(!race||race.over||race.lights||!race.run)return false;
-  const known=[...Object.values(records).map(x=>x.best),...cars.map(c=>c.best),ghost.best].filter(x=>x>1500);
-  return elapsed()>(known.length?Math.max(2500,.6*Math.min(...known)):4000);
+let passes=[];
+function note(i,extra){   // áthaladás-napló a hibakereséshez
+  passes.unshift(called(i)+': '+cars[i].laps+'. kör'+(race&&race.run?', rajt után '+(elapsed()/1000).toFixed(1).replace('.',',')+' mp':race&&race.lights?', rajt előtt':'')+(extra?' ('+extra+')':''));
+  passes=passes.slice(0,20);$('passes').replaceChildren(...passes.map(x=>{const e=document.createElement('div');e.textContent=x;return e}));
 }
 function lap(i,stamp){
   const c=cars[i];if(!c||c.done)return;   // aki célba ért, annak már nem számoljuk a köreit
-  const before=order(),opening=c.stamp==null&&fullFirst(),counted=opening||(c.stamp!=null&&stamp>c.stamp);
+  if(lightsOn()){c.early={stamp,at:Date.now()};note(i,'piros lámpánál, nem számít');return}
+  if(c.stamp!=null&&stamp>c.stamp&&stamp-c.stamp<MINLAP){note(i,'dupla jelzés, nem számít');return}
+  const before=order(),counted=c.stamp!=null&&stamp>c.stamp;
   if(counted){
-    c.laps++;c.skipped=c.skip||opening;
-    if(opening){c.first=1;c.skip=false}             // teljes kör, de az ideje nem mérhető
-    else if(c.skip){c.skip=false;c.mark=null}            // piros zászlós kör: számít, de az ideje nem
+    c.laps++;c.skipped=c.skip;
+    if(c.skip){c.skip=false;c.mark=null}            // piros zászlós kör: számít, de az ideje nem
     else{c.last=stamp-c.stamp;if(c.best==null||c.last<c.best)c.best=c.last}
-    if(c.laps-c.first>=2&&c.used)c.per=c.used/(c.laps-c.first);
+    if(c.laps>=2&&c.used)c.per=c.used/c.laps;
   }
   c.stamp=stamp;
   if(race&&!race.lights&&!race.red&&!race.run&&!race.over)race.run=Date.now();     // kézi rajt
@@ -728,7 +731,7 @@ function lap(i,stamp){
     if(counted&&c.mark!=null){l.laps++;l.time+=c.last;l.burn+=(c.used-c.mark)/FULL*tank(i)*UNIT;l.tank=tank(i)}
     c.mark=c.used;store('log2',JSON.stringify(log));showStats();
   }
-  note(i,stamp,opening);
+  note(i,'');
   if(counted&&shown(i)){
     if(!c.skipped)record(i);
     if(race){raceLap(i,before);if(!c.done&&race.kind!=='Q')beatGhost(i)}
@@ -761,8 +764,8 @@ function paceRun(){
 // Szellemautó: a pálya 7-es autóként jelenti
 let ghost={laps:0,stamp:null,last:null,best:null};
 function ghostLap(t){
+  if(lightsOn()||(ghost.stamp!=null&&t>ghost.stamp&&t-ghost.stamp<MINLAP))return;
   if(paceN&&pace.st==='out'){pace.heard=true;if(ghost.stamp!=null)pace.laps++}
-  if(ghost.stamp==null&&fullFirst())ghost.laps=1;
   if(ghost.stamp!=null&&t>ghost.stamp){
     ghost.laps++;if(ghost.skip)ghost.skip=false;else{ghost.last=t-ghost.stamp;if(ghost.best==null||ghost.last<ghost.best)ghost.best=ghost.last}
     if(race&&race.kind!=='Q'&&!race.over&&!race.lights)cars.forEach((c,i)=>{     // a szellem körözött le valakit?
