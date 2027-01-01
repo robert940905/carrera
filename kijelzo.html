@@ -167,7 +167,7 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 </div>
 <p class="note" id="fitted"></p>
 <details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div><div id="passes"></div></details>
-<p class="note">29. verzió</p>
+<p class="note">30. verzió</p>
 </div></dialog>
 <dialog id="drivers" aria-label="Ki vezet?"><div class="sheet"><div class="dh"><h2>Ki vezet?</h2><button data-close class="main">Kész</button></div>
 <div id="drows"></div>
@@ -204,7 +204,7 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <dt>Spórolás</dt><dd>Kanyar előtt engedd el a gázt. Ha az autó kiesett vagy áll, ne nyomd: olyankor is fogy.</dd>
 <dt>Kevés üzemanyag</dt><dd>20% alatt az autó lámpája villog, és a hang is szól.</dd>
 <dt>Üres tank versenyen</dt><dd>0%-nál még befejezheted a megkezdett kört, és mehetsz egy teljes tartalék kört. Ezek számítanak. Ha addig sem tankolsz, kiesel. Ha már csak egy autó maradt versenyben, az nyer. Menü, Üres tank: itt kapcsolhatod ki.</dd>
-<dt>Kiesett autó</dt><dd>A pálya nem enged egyetlen autót megállítani, ezért vedd le kézzel. A körei már nem számítanak.</dd>
+<dt>Kiesett autó</dt><dd>A pálya nem enged egyetlen autót megállítani, ezért kieséskor az egész pálya megáll. Vedd le a kiesett autót, és nyomd meg a Folytatást.</dd>
 </dl>
 <h2>Kiegyenlített fogyasztás</h2>
 <p>Menü, Fogyasztás: mindenki akkora tankot kap, amekkorával a saját vezetésével nagyjából ugyanannyi kört megy. Aki többet nyomja a gázt, annak nagyobb a tankja.</p>
@@ -452,14 +452,20 @@ const SPARE=2.3;      // a megkezdett kör, egy teljes kör, és egy kis ráhagy
 const keep=c=>spare[cars.indexOf(c)]||0;
 const level=c=>c.fuel===0?0:Math.max(0,Math.min(1,((c.view??c.fuel)-keep(c))/(FULL-keep(c))));
 const racing=()=>!!race&&!race.over&&!!race.run&&!race.red&&race.kind!=='Q';
+function holdAll(){      // a verseny végén az egész pálya megáll; a Folytatás vagy a következő verseny engedi el
+  if(!device||demo||free||phase!==0)return;
+  cars.forEach(c=>c.skip=true);ghost.skip=true;
+  free={st:'stop',pressed:Date.now(),at:Date.now(),own:false};queue.unshift(...startKeys());
+}
 function knock(i){      // kiesett; ha csak egy autó maradt, az nyert
   const c=cars[i];if(c.out||c.done||!racing())return;
   c.out=c.done=true;note(i,'kiesett, nem tankolt');
   const all=cars.map((x,k)=>k).filter(k=>shown(k)&&cars[k].stamp!=null),left=all.filter(k=>!cars[k].out);
   if(race.winner==null&&left.length<2){
     if(left.length){speak(called(i)+' kiesett!');race.winner=left[0];sfx.win()}
-    finish();
-  }else speak(called(i)+' kiesett! Vegyétek le az autóját a pályáról.');
+    finish();holdAll();
+  }else if(left.some(k=>!cars[k].done))redFlag(called(i)+' kiesett! Mindenki megáll. Vegyétek le az autóját, aztán nyomjátok meg a Folytatást.');
+  else speak(called(i)+' kiesett!');
   render();
 }
 
@@ -562,7 +568,7 @@ const sp=ms=>(ms/1000).toFixed(1).replace('.',',')+' másodperc';      // kimond
 const mmss=ms=>{const t=Math.max(0,Math.ceil(ms/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0')};
 const elapsed=()=>race.acc+(race.run?Date.now()-race.run:0);
 function startRace(){
-  if(free)return;
+  if(free){if(free.st==='held'&&!demo){startNext=true;freeResume()}return}      // álló pályát előbb elengedünk, hogy a rajtnál tele tankot kapjanak
   if(!timer){$('race').textContent='Előbb csatlakozz a pályához.';return}
   const v=$('laps').value,kind=v[0],n=+v.slice(1);
   refit();sync();clearRun();race={kind,laps:kind==='L'?n:Infinity,limit:kind==='L'?Infinity:n*60000,label:$('laps').selectedOptions[0].textContent,acc:0,run:demo?Date.now():null,flag:false,red:null,
@@ -571,14 +577,14 @@ function startRace(){
 }
 // Piros zászló: a Control Unit Start gombja futó versenyben mindenkit megállít, a tankhoz nem nyúl
 function pause(){race.acc=elapsed();race.run=null;race.held=Date.now();cars.forEach(c=>c.skip=true);ghost.skip=true}
-function redFlag(){
+function redFlag(text){
   if(!race||race.over||race.lights||race.red)return;
   pause();race.red=demo?'held':'stop';
   if(!demo){race.pressed=Date.now();queue.unshift(...startKeys())}
-  speak('Piros zászló! Mindenki megáll.');render();
+  speak(typeof text==='string'?text:'Piros zászló! Mindenki megáll.');render();
 }
 // Állj verseny nélkül: a Start megállít, az ESC lámpák nélkül, azonnal elenged
-let free=null;
+let free=null,startNext=false;
 function freeStop(){
   if(free||!timer||(!demo&&phase!==0))return;
   cars.forEach(c=>c.skip=true);ghost.skip=true;
@@ -595,6 +601,7 @@ function freeGo(){
   const d=Math.max(0,Date.now()-free.at-300),own=free.own;free=null;
   cars.forEach(c=>{if(c.stamp!=null)c.stamp+=d});if(ghost.stamp!=null)ghost.stamp+=d;pace.since+=d;
   if(own)speak('Mehettek!',true);if(!demo)flushEarly();render();
+  if(startNext){startNext=false;setTimeout(startRace,200)}
 }
 function driveFree(){
   if(demo||(race&&!race.over))return;
@@ -744,7 +751,7 @@ function gap(a,b){   // lemaradás az elsőhöz képest, a célvonalon mérve
   return d===1&&t<0&&race.winner==null?'':'-'+d+' kör';
 }
 function raceText(){
-  if(free)return free.st==='go'?'Indulás…':'Állj!';
+  if(free&&(free.own||free.st==='go'||!race||!race.over))return free.st==='go'?'Indulás…':'Állj!';
   if(!race)return '';
   if(race.lights&&race.resume)return race.lights==='count'?'Figyelem…':'Mindjárt indulunk, ne nyomjátok a gázt!';
   if(race.lights==='armed')return 'Készüljetek! Ne nyomjátok a gázt!';
@@ -799,7 +806,7 @@ function render(){
   const on=!!race&&!race.over;$('go').textContent=on?(race.lights&&!race.resume?'Mégse':'Leállítás'):$('laps').value[0]==='Q'?'Időmérő indítása':'Verseny indítása';
   $('laps').hidden=on;const red=on?race.red:free&&free.st,held=red==='held';
   $('red').hidden=on?!!race.lights:!timer;$('red').textContent=held?'Folytatás':'Állj!';$('red').classList.toggle('resume',held);$('red').disabled=red==='stop'||red==='go';
-  $('go').disabled=!!free;$('go').classList.toggle('on',on);document.body.classList.toggle('stopped',!!red);
+  $('go').disabled=!!free&&(demo||free.st!=='held');$('go').classList.toggle('on',on);document.body.classList.toggle('stopped',!!red);
   document.body.classList.toggle('linked',!!device&&!!timer);
   cars.forEach((c,i)=>{
     const d=els[i],q=s=>d.querySelector(s),f=c.fuel,p=f==null?null:level(c),low=f!=null&&level(c)<=LOW,at=pos.indexOf(i),ranked=!!race&&shown(i)&&(race.kind==='Q'?c.best!=null:c.stamp!=null);
@@ -966,7 +973,7 @@ function parse(bytes){
   }
 }
 function stop(){
-  session++;phase=0;cuFuel=null;free=null;Object.assign(pace,{out:false,active:false,race:false,st:'box'});clearInterval(timer);timer=null;waiting=null;
+  session++;phase=0;startNext=false;cuFuel=null;free=null;Object.assign(pace,{out:false,active:false,race:false,st:'box'});clearInterval(timer);timer=null;waiting=null;
   if(device){const d=device;device=null;if(d.gatt.connected)d.gatt.disconnect()}
   if(cars)render();
 }
