@@ -161,11 +161,11 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <button id="demo">Demó</button>
 <label>Autók száma<select id="count"><option value="1">1 autó</option><option value="2">2 autó</option><option value="3" selected>3 autó</option><option value="4">4 autó</option><option value="5">5 autó</option><option value="6">6 autó</option></select></label>
 <label>Szellem boxkiállása<select id="paceN"><option value="0">nincs, sima szellemautó</option><option value="3">3 körönként (biztonsági autó)</option><option value="5">5 körönként (biztonsági autó)</option><option value="8">8 körönként (biztonsági autó)</option><option value="10">10 körönként (biztonsági autó)</option><option value="15">15 körönként (biztonsági autó)</option></select></label>
-<label>Fogyasztás<select id="lapN"><option value="0">gázadás szerint (a pálya számolja)</option><option value="5">köridő szerint, 5 kör egy tankkal</option><option value="8">köridő szerint, 8 kör egy tankkal</option><option value="10">köridő szerint, 10 kör egy tankkal</option><option value="12">köridő szerint, 12 kör egy tankkal</option><option value="15">köridő szerint, 15 kör egy tankkal</option><option value="20">köridő szerint, 20 kör egy tankkal</option><option value="30">köridő szerint, 30 kör egy tankkal</option></select></label>
+<label>Fogyasztás<select id="lapN"><option value="0">gázadás szerint (a pálya számolja)</option><option value="5">köridő szerint, 5 kör egy tankkal</option><option value="8">köridő szerint, 8 kör egy tankkal</option><option value="10">köridő szerint, 10 kör egy tankkal</option><option value="12">köridő szerint, 12 kör egy tankkal</option><option value="15">köridő szerint, 15 kör egy tankkal</option><option value="20">köridő szerint, 20 kör egy tankkal</option></select></label>
 <label>Versenyhangok<select id="fx"><option value="0">nincs</option><option value="1">halk</option><option value="2">közepes</option><option value="3">hangos</option></select></label>
 </div>
 <details id="diag"><summary>Hibakeresés</summary><div id="log">Még nem jött adat.</div><div id="passes"></div></details>
-<p class="note">25. verzió</p>
+<p class="note">26. verzió</p>
 </div></dialog>
 <dialog id="drivers" aria-label="Ki vezet?"><div class="sheet"><div class="dh"><h2>Ki vezet?</h2><button data-close class="main">Kész</button></div>
 <div id="drows"></div>
@@ -205,9 +205,9 @@ th:nth-child(-n+2),td:nth-child(-n+2){text-align:left}
 <h2>Köridő szerinti fogyasztás</h2>
 <p>Menü, Fogyasztás: ilyenkor nem a pálya, hanem ez az oldal számolja a tankot. Mindenki nagyjából ugyanannyi kört megy egy tankkal, akármennyit nyomja a gázt.</p>
 <dl class="x">
-<dt>Bekapcsolás</dt><dd>A Control Unit üzemanyag-kapcsolóját állítsd OFF-ra, különben a pálya is fogyaszt mellette.</dd>
+<dt>Kapcsoló</dt><dd>A Control Unit üzemanyag-kapcsolója maradjon ON-on: innen tudja az oldal, hogy nyomod a gombot. OFF állásban is működik, de akkor gomb nélkül, a boxban állva tölt.</dd>
 <dt>Fogyasztás</dt><dd>Mindenkit a saját szokásos köridejéhez mér. Aki annál gyorsabb kört megy, többet fogyaszt, aki lassabbat, kevesebbet: legfeljebb 30% az eltérés.</dd>
-<dt>Tankolás</dt><dd>Állj meg a boxban, a gombot nem kell nyomni. Egy másodperc után tölt, üresről 8 másodperc alatt tele van.</dd>
+<dt>Tankolás</dt><dd>Állj be a boxba, engedd el a gázt, és tartsd nyomva a sávváltó gombot. Ha elengeded, megáll a töltés. A kijelzés kb. egy másodpercet késik. Üresről 8 másodperc, nagyobb tanknál legfeljebb 15.</dd>
 <dt>Üres tank</dt><dd>Az autó nem lassul le, de a köreid nem számítanak, amíg nem tankolsz. Az a kör még számít, amelyikben kifogyott.</dd>
 </dl>
 <h2>Számok a tank körül</h2>
@@ -430,32 +430,35 @@ function sync(){
     if(!shown(i))return;
     const p=prog[i]=prog[i]||{};
     Object.keys(WORD).forEach(k=>{
-      if(k==='fuel'&&own())return;
-      const v=(conf[who[i]]||{})[k]||0,raw=v?RAW[k][v-1]:p[k]!=null?FACTORY[k]:null;
+            const v=(conf[who[i]]||{})[k]||0,raw=k==='fuel'&&own()?BIG:v?RAW[k][v-1]:p[k]!=null?FACTORY[k]:null;
       if(raw==null||p[k]===raw)return;
       p[k]=raw;queue.push(command(WORD[k],i,raw));
     });
   });
   if(queue.length)store('prog',JSON.stringify(prog));
 }
+const UNIT=1988,CYCLE=75;
 // Köridő szerinti fogyasztás: az oldal számolja a tankot, a pályáé ilyenkor ki van kapcsolva.
 // Egy átlagos kör mindenkinek ugyanannyi; a saját szokásos idejénél gyorsabb kör többe, a lassabb kevesebbe kerül.
-let lapN=+load('lapN')||0,cuFuel=null,beatAt=0;
+let lapN=Math.min(20,+load('lapN')||0),cuFuel=null,beatAt=0;
 const own=()=>demo?0:lapN;
-const FILL=8000,DWELL=1000;      // üresről tele, és ennyi állás után kezd tölteni (az áthajtás nem tankolás)
+const fillTime=()=>Math.max(8000,own()*750),DWELL=1000,BIG=15,STEP=BIG*UNIT/14/150*CYCLE;      // üresről tele; ennyi állás után tölt, ha nincs gombjel; STEP: nyomott gombbal ennyi idő alatt lép egyet a pálya legnagyobb tankja
+// A gombot a pálya nem jelzi, de a saját tankját csak nyomott gombnál tölti: minden emelkedése STEP idejű gombnyomást jelent
 const usual=c=>{const t=c.times.slice(-7).sort((a,b)=>a-b);return t.length?t[t.length>>1]:null};
 const lowAt=()=>own()?Math.max(LOW,Math.min(.35,1.3/own())):LOW;      // kis tanknál is maradjon egy köre beérni
 const moving=()=>phase===0&&(race&&!race.over?!!race.run&&!race.red:!free);
 function drain(c,x){const v=Math.max(0,c.fuel-x);c.used+=c.fuel-v;c.fuel=v<1e-6?0:v}
-function ownFuel(i,inPit,dt){      // két áthaladás között is mozogjon a mutató
+function ownFuel(i,inPit,dt,level){      // két áthaladás között is mozogjon a mutató
   const c=cars[i],one=FULL/own();
   if(c.fuel==null)c.fuel=FULL;
-  c.per=one;
-  if(inPit&&!c.pit)Object.assign(c,{stay:0,pitted:true,burnt:0,lapT:0});
+  c.per=one;const rose=inPit&&c.pit&&c.cu>0?Math.max(0,level-c.cu):0;c.cu=level;
+  if(inPit&&!c.pit)Object.assign(c,{stay:0,credit:0,pitted:true,burnt:0,lapT:0});
   if(!moving()||c.done)return;
   if(inPit){
     const was=c.fuel;c.stay+=dt;
-    if(c.stay>DWELL)c.fuel=Math.min(FULL,c.fuel+FULL*dt/FILL);
+    c.credit+=rose*STEP;
+    const t=cuFuel&&level<FULL?Math.min(dt*1.15,c.credit):c.stay>DWELL?dt:0;      // ha a pálya tankja már tele, a gombot nem látjuk: magától tölt tovább
+    c.credit=Math.max(0,c.credit-t);c.filling=t>0||(c.filling&&rose>0);c.fuel=Math.min(FULL,c.fuel+FULL*t/fillTime());
     if(c.fuel>0)c.dry=false;
     if(was<FULL&&c.fuel===FULL&&shown(i)){sfx.full();speak(called(i)+', tele a tank!',true)}
   }else if(c.stamp!=null&&usual(c)){
@@ -470,7 +473,7 @@ function ownLap(c,time){          // áthaladáskor a kör pontos ára; időt cs
   if(!c.pit)c.pitted=false;
   c.burnt=0;c.lapT=0;c.dry=c.fuel===0;
 }
-const fuelClash=()=>!device||demo||cuFuel==null?'':lapN&&cuFuel?'Állítsd OFF-ra az üzemanyag-kapcsolót a Control Uniton!':!lapN&&!cuFuel?'A pálya tankja ki van kapcsolva':'';
+const fuelClash=()=>!device||demo||cuFuel==null?'':!lapN&&!cuFuel?'A pálya tankja ki van kapcsolva':'';
 const tank=i=>(prog[i]||{}).fuel||FACTORY.fuel;
 function tick(){   // rövid visszajelzés: a beállítás kiment a pályának
   if(!sound||!audio)return;
@@ -478,7 +481,6 @@ function tick(){   // rövid visszajelzés: a beállítás kiment a pályának
 }
 // Fogyasztáselemzés: autó + vezető páronként gyűjtjük
 // A fogyasztás a gázkar állása (0-15) szorozva az idővel, kb. 75 ezredmásodpercenként. Az autó típusa nem számít.
-const UNIT=1988,CYCLE=75;
 let log={};try{log=JSON.parse(load('log2'))||{}}catch(e){}
 const rec=i=>log[(model[i]||i)+'|'+who[i]]=log[(model[i]||i)+'|'+who[i]]||{car:model[i]||i,who:who[i],laps:0,time:0,burn:0,fills:0,fill:0,tank:0};
 function analyse(){
@@ -725,7 +727,7 @@ function raceText(){
 }
 const called=i=>who[i]||['Egyes','Kettes','Hármas','Négyes','Ötös','Hatos'][i]+' autó';
 const shown=i=>i<+$('count').value;
-const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false,mark:null,began:false,lost:0,beat:0,skip:false,skipped:false,early:null,times:[],lapT:0,burnt:0,stay:0,pitted:false,dry:false,told:false});
+const fresh=()=>({fuel:null,pit:false,laps:0,used:0,stops:0,warned:false,last:null,best:null,stamp:null,per:null,done:false,mark:null,began:false,lost:0,beat:0,skip:false,skipped:false,early:null,times:[],lapT:0,burnt:0,stay:0,credit:0,cu:null,filling:false,pitted:false,dry:false,told:false});
 
 function build(){
   $('cars').textContent='';
@@ -773,7 +775,7 @@ function render(){
     q('.pos').textContent=ranked?at+1:i+1;q('.pos').classList.toggle('idle',!ranked);
     q('.id b').textContent=who[i]||'Ki vezeti?';q('.id span').textContent=(i+1)+'. szabályzó'+(model[i]?', '+carName(model[i]).split(',')[0]:'');
     q('.gauge').style.setProperty('--p',p==null?1:p);d.classList.toggle('nodata',p==null);
-    q('.call').hidden=!c.pit&&!low;q('.call').textContent=c.pit?(p>=1?'Tele, mehetsz!':'Boxban'):f===0?'Elfogyott!':'Menj tankolni!';
+    q('.call').hidden=!c.pit&&!low;q('.call').textContent=c.pit?(p>=1?'Tele, mehetsz!':own()?(c.filling?'Tankol':cuFuel?'Nyomd a gombot!':'Boxban'):'Boxban'):f===0?'Elfogyott!':'Menj tankolni!';
     q('.pct').textContent=p==null?'–':Math.round(p*100)+'%';
     q('.left').textContent=f!=null&&c.per?'még '+Math.floor(f/c.per+1e-6)+' kör':'';
     q('.laps').textContent=c.laps;q('.lastt').textContent=sec(c.last);q('.bestt').textContent=sec(c.best);
@@ -793,7 +795,7 @@ function status(fuel,pit,ph=0){
   phase=ph;const now=Date.now(),dt=Math.min(1000,now-beatAt);beatAt=now;
   cars.forEach((c,i)=>{
     let dropped=c.fuel!=null&&fuel[i]<c.fuel;
-    if(own()){ownFuel(i,pit[i],dt);dropped=c.fuel===0?!c.told:!c.warned}
+    if(own()){ownFuel(i,pit[i],dt,fuel[i]);dropped=c.fuel===0?!c.told:!c.warned}
     else{if(c.stamp!=null&&dropped)c.used+=c.fuel-fuel[i];c.fuel=fuel[i]}
     if(pit[i]&&!c.pit){c.stops++;if(shown(i))sfx.pit()}
     if(pit[i])c.mark=null;                 // boxos kör nem számít az elemzésbe
